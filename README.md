@@ -4,6 +4,17 @@ This project is intended to support the development of interactive courses with
 [LiaScript](https://LiaScript.github.io). This projects implements a development
 server that can be used locally to preview courses within the browser.
 
+## Which package do I need?
+
+| Package                                                                    | Command                     | For                                                                                                            |
+| -------------------------------------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| [@liascript/devserver](https://www.npmjs.com/package/@liascript/devserver) | `liascript-devserver`, `liadev` | Previewing a course on your own computer with live reload. No AI.                                          |
+| [@liascript/mcp](https://www.npmjs.com/package/@liascript/mcp)             | `liascript-mcp`, `liamcp`   | **You and one AI agent**: the agent runs on your computer and talks to you in a chat over the course.          |
+| [@liascript/lms](https://www.npmjs.com/package/@liascript/lms)             | `liascript-lms`, `lialms`   | **A whole class**: one computer serves many learners and authors, each with a login and an agent of their own. |
+
+All three can do everything the one above them does. This README is about the
+first one; the others describe themselves on their npm pages.
+
 ## Install
 
 You can directly download the latest version for your system from the assets:
@@ -55,6 +66,7 @@ liascript-devserver --help
 -h  --help       show this help
 -v  --version    show version information
 -i  --input      input README.md file or folder (default: .)
+-n  --hostname   hostname of your server (default: localhost)
 -p  --port       used port number (default: 3000)
 -l  --live       do live reload on file change
 -o  --open       open in default browser
@@ -188,6 +200,16 @@ liascript-devserver --port 3001 -o -i ../LiaBooks
    - local:           http://localhost:3001/liascript/index.html?http://localhost:3001/README.md
    - on your network: http://192.168.2.114:3001/liascript/index.html?http://192.168.2.114:3001/README.md
 ✨ hit Ctrl-c to close the server
+```
+
+### `--hostname`
+
+The name the server puts into the addresses it prints, `localhost` by default
+(shortcut `-n`). Use it when the course should be reached under another name,
+for example the name of your computer in the network:
+
+```bash
+liascript-devserver --hostname my-laptop.local -i ../LiaBooks
 ```
 
 ### `--test`
