@@ -86,7 +86,17 @@ init(__dirname)
 export function init(serverPath?: string, nodeModulesPath?: string) {
   dirname = serverPath || path.join(__dirname, '..')
 
+  // the editor in node_modules of the package, or next to it (npx and a local
+  // npm install put the dependencies up, beside @liascript/devserver)
   node_modules = nodeModulesPath || path.join(dirname, 'node_modules')
+  if (!nodeModulesPath)
+    for (let d = dirname; ; d = path.dirname(d)) {
+      if (fs.existsSync(path.join(d, 'node_modules', '@liascript/editor/dist'))) {
+        node_modules = path.join(d, 'node_modules')
+        break
+      }
+      if (path.dirname(d) === d) break
+    }
 
   liascriptPath = path.resolve(
     path.join(node_modules, '@liascript/editor/dist'),
