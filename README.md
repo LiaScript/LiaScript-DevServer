@@ -164,6 +164,8 @@ The bar above the course does not cover anything of it:
   without the bar, for example to embed it.
 - `Ctrl+P` (`Cmd+P`) prints the course. The print command in the menu of the
   browser prints only the visible part, use the address without the bar for it.
+- In Firefox, the back button can leave the course after a reload (`F5`) instead
+  of going to the previous slide.
 - The former address of the device preview, `/device?…`, still works and opens
   the course with the devices folded out.
 
