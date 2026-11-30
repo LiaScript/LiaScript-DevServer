@@ -100,8 +100,8 @@ var TEXTS = {
     'Open a web page': 'Webseite öffnen',
     'Web address': 'Webadresse',
     'Back to the start of the course': 'Zurück zum Anfang des Kurses',
-    'Files in this folder': 'Dateien in diesem Ordner',
     Files: 'Dateien',
+    'Project folder': 'Projektordner',
     Devices: 'Geräte',
     'Preview on different devices': 'Vorschau auf verschiedenen Geräten',
     'Web page': 'Webseite',
@@ -189,6 +189,8 @@ function localize() {
     .forEach(translate)
   showSessions(sessionList)
   preview.retranslate()
+  shownPath = null
+  showPath()
   chatLang()
 }
 
@@ -264,56 +266,84 @@ function showHome() {
 course.addEventListener('load', showHome)
 homeButton.addEventListener('click', function () {
   course.src = 'index.html?' + location.origin + BASE + '/' + encodeURI(homeCourse)
+  showCourse()
 })
 
-// The listing of the folder of the course or file (a PDF, a text) in the
-// frame, its own breadcrumbs lead further up. Only for this server, not the web.
-var filesButton = document.getElementById('files')
-tr(filesButton, 'Files in this folder', 'title')
-tr(filesButton, 'Files in this folder', 'aria-label')
-
-function courseFolder() {
-  try {
-    var where = course.contentWindow.location.pathname.slice(BASE.length)
-    if (isPlayer()) {
-      var file = new URL(course.contentWindow.location.search.slice(1))
-      if (file.origin != location.origin) return null
-      where = '/home' + file.pathname.slice(BASE.length).replace(/^\/+/, '/')
-    } else if (!where.startsWith('/home/') || isListing()) return null
-    return BASE + where.replace(/\/[^/]*$/, '')
-  } catch (e) {
-    return null
-  }
+// What the user opens shows in the course, on a phone instead of the chat
+// (phone.js). Not shell(): during the replay of a stream it is no click.
+function showCourse() {
+  document.dispatchEvent(new CustomEvent('lia:shell', { detail: { kind: 'goto' } }))
 }
 
-// the listing of views/layouts/index.hbs, a file shows in the frame as it is
-function isListing() {
+// The path to what is in the frame (bar.js), of a web page its host. A page
+// that tells nothing leaves it as it is. Its links load in the frame.
+var pathBar = document.getElementById('path')
+var shownPath = null
+
+function showPath() {
+  var search = ''
   try {
-    return course.contentDocument.body.hasAttribute('data-listing')
-  } catch (e) {
-    return false
-  }
+    search = Bar.searchOf(course.contentWindow.location, BASE)
+  } catch (e) {}
+  search = web ? '?' + web : search || location.search
+  if (search == shownPath) return
+  shownPath = search
+  Bar.render(pathBar, search, BASE, t)
 }
-course.addEventListener('load', function () {
-  filesButton.hidden = courseFolder() == null
-})
-filesButton.addEventListener('click', function () {
-  var folder = courseFolder()
-  if (folder != null) course.src = folder
+showPath()
+pathBar.addEventListener('click', function (e) {
+  // with a modifier it opens a tab of its own
+  if (e.target.closest('a') && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) showCourse()
 })
 
-// The file listing does not report like the player: no course is open, and
-// F5 comes back to the folder. Its links stay in the frame.
+// Firefox shows a PDF in a viewer that nobody may read, so the click on the
+// link tells which one it is, after F5 the address
+var clicked = Bar.isHome(location.search) ? location.search : ''
+function rememberClick(e) {
+  var link = e.target.closest && e.target.closest('a[href]')
+  var search = link ? Bar.searchOf(link, BASE) : ''
+  clicked = Bar.isHome(search) ? search : ''
+}
+
+// A link of the course to a file of the project opens in the frame instead of
+// a new tab. Not in the capture phase: the course and agent.js come first.
+function openFile(e) {
+  var url = Bar.projectLink(e, BASE)
+  if (!url) return
+  e.preventDefault()
+  clicked = Bar.searchOf(new URL(url, location.origin), BASE)
+  course.contentWindow.location.assign(url)
+}
+
+// Listings and files do not report like the player: no course is open, and F5
+// comes back to them.
 course.addEventListener('load', function () {
+  var search = ''
+  var title = ''
   try {
-    var where = course.contentWindow.location.pathname.slice(BASE.length)
+    var win = course.contentWindow
+    search = Bar.searchOf(win.location, BASE)
+    title = course.contentDocument.title
     // this origin again, no web page
     web = ''
-    if (!where.startsWith('/home')) return
-    history.replaceState(null, '', location.pathname + '?' + where)
-    document.title = course.contentDocument.title
-    post({ type: 'state', context: { file: '', title: decodeURIComponent(where) } }).catch(function () {})
-  } catch (e) {}
+    win.addEventListener('click', rememberClick, true)
+    win.addEventListener('click', openFile)
+  } catch (e) {
+    search = clicked
+    if (search) web = ''
+  }
+  clicked = ''
+  if (Bar.isHome(search)) {
+    history.replaceState(null, '', location.pathname + search)
+    // an image, a text or a PDF has no title
+    document.title = title || Bar.parse(search, BASE).file
+    var where = search.slice(1)
+    try {
+      where = decodeURIComponent(where)
+    } catch (e) {}
+    post({ type: 'state', context: { file: '', title: where } }).catch(function () {})
+  }
+  showPath()
 })
 
 // A web page reports through views/web.js from the origin of the proxy, or
@@ -330,15 +360,47 @@ addEventListener('message', function (e) {
   web = m.web
   history.replaceState(null, '', location.pathname + '?web=' + encodeURIComponent(web))
   document.title = String(m.title)
+  showPath()
   post({ type: 'state', context: { file: '', web: web, title: m.title, selection: m.selection } }).catch(function () {})
 })
 
-// the address field: any web page, read together with the chat
+// What folds out below the bar, each with its button: one at a time, null
+// closes them
 var address = document.getElementById('address')
-document.getElementById('browse').addEventListener('click', function () {
-  address.hidden = !address.hidden
-  if (address.hidden) return
+var browse = document.getElementById('browse')
+var sharePanel = document.getElementById('share')
+var phone = document.getElementById('phone')
+var popovers = [
+  { panel: address, button: browse },
+  { panel: sharePanel, button: phone },
+]
+
+function openPopover(el) {
+  popovers.forEach(function (p) {
+    p.panel.hidden = p.panel != el
+    p.button.setAttribute('aria-expanded', String(p.panel == el))
+  })
+}
+
+function closePopover(el) {
+  if (!el.hidden) openPopover(null)
+}
+
+document.addEventListener('keydown', function (e) {
+  if (e.key != 'Escape') return
+  popovers.forEach(function (p) {
+    if (p.panel.hidden) return
+    openPopover(null)
+    p.button.focus()
+  })
+})
+
+// the address field: any web page, read together with the chat
+browse.addEventListener('click', function () {
+  if (!address.hidden) return closePopover(address)
+  openPopover(address)
   address.url.value = web
+  address.url.focus()
   address.url.select()
 })
 address.addEventListener('submit', function (e) {
@@ -347,7 +409,8 @@ address.addEventListener('submit', function (e) {
   if (!url) return
   if (!/^https?:\/\//i.test(url)) url = 'https://' + url
   course.src = webPage(url)
-  address.hidden = true
+  closePopover(address)
+  showCourse()
 })
 
 // LiaScript's light or dark mode, not the system's: the player keeps it in
@@ -1217,8 +1280,6 @@ function language() {
 // The 📱 of the bar (agent mode with --share possible, a tab on this machine
 // only): shares this server over liascript.github.io/share and shows the link
 // as QR code, the phone continues where this tab is. {share} of the server.
-var phone = document.getElementById('phone')
-var sharePanel = document.getElementById('share')
 var shareError = document.getElementById('share-error')
 var shareLink = ''
 
@@ -1230,8 +1291,8 @@ function showShare(s) {
   document.getElementById('share-qr').innerHTML = s.qr || ''
   document.getElementById('share-copy').hidden = document.getElementById('share-stop').hidden = !s.on
   if (s.on) shareError.hidden = true
-  if (s.show) sharePanel.hidden = false
-  else if (!s.on && shareError.hidden) sharePanel.hidden = true
+  if (s.show) openPopover(sharePanel)
+  else if (!s.on && shareError.hidden) closePopover(sharePanel)
 }
 
 function switchShare(on) {
@@ -1252,17 +1313,17 @@ function switchShare(on) {
     .catch(function (e) {
       shareError.textContent = t('Sharing did not start.') + (e.message ? ' ' + e.message : '')
       shareError.hidden = false
-      sharePanel.hidden = false
+      openPopover(sharePanel)
     })
 }
 
 phone.addEventListener('click', function () {
   if (phone.getAttribute('aria-pressed') != 'true') return switchShare(true)
-  sharePanel.hidden = !sharePanel.hidden
+  openPopover(sharePanel.hidden ? sharePanel : null)
 })
 document.getElementById('share-stop').addEventListener('click', function () {
   switchShare(false).then(function () {
-    sharePanel.hidden = true
+    closePopover(sharePanel)
   })
 })
 document.getElementById('share-copy').addEventListener('click', function (event) {
@@ -2168,7 +2229,8 @@ function message(event) {
   if (typeof data.proxy == 'string') {
     // agent.js in the course frame reads it too
     document.documentElement.dataset.proxy = data.proxy
-    document.getElementById('browse').hidden = data.proxy == 'off'
+    browse.hidden = data.proxy == 'off'
+    if (browse.hidden) closePopover(address)
     return
   }
   if (typeof data.home == 'string') {

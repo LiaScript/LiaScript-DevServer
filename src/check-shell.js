@@ -25,6 +25,17 @@ function write(file, text) {
 }
 write('README.md', '<!--\nauthor: Test\nlanguage: en\n-->\n\n# Start\n\nOne\n\n## Two\n\nTwo\n\n## Three\n\nThree\n')
 write('unit-2/respiration.md', '# Respiration\n\nOne\n\n## In the cell\n\nTwo\n')
+write('unit-2/links.md', '# Links\n\n[pdf](a.pdf) [course](respiration.md)\n')
+write('unit-2/notes.txt', 'notes')
+write('unit-2/dot.png', Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+write('unit-2/a.pdf', `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj
+trailer<</Root 1 0 R>>
+%%EOF
+`)
 
 const servers = []
 
@@ -240,6 +251,279 @@ sections.phone = async () => {
   await p.setViewportSize({ width: 390, height: 844 })
   await bare()
   assert.strictEqual(await (await course(p)).evaluate(() => window.__mark), true)
+  await p.context().close()
+
+  // in the chat, whatever changes the course leads to it, at once after the load
+  const view = (p) => p.evaluate(() => document.body.dataset.view)
+  const q = `?${s.origin}/unit-2/respiration.md`
+  for (const go of [
+    (p) => p.click('#home'),
+    (p) => p.click('#path .folder'),
+    async (p) => {
+      await p.route('**/web?*', (route) => route.fulfill({ contentType: 'text/html', body: 'web' }))
+      await p.click('#browse')
+      assert.strictEqual(await view(p), 'chat', 'only opened')
+      await p.fill('#address input', 'example.org')
+      await p.press('#address input', 'Enter')
+      assert.strictEqual(await p.isVisible('#address'), false)
+    },
+  ]) {
+    const phone = await openShell(`${s.origin}/liascript/chat.html${q}`, { width: 390, height: 844 })
+    await phone.click('#to-chat')
+    assert.strictEqual(await view(phone), 'chat')
+    await phone.waitForSelector('#home:enabled')
+    await go(phone)
+    assert.strictEqual(await view(phone), 'course')
+    await phone.context().close()
+  }
+  const phone = await openShell(`${s.origin}/liascript/chat.html${q}`, { width: 390, height: 844 })
+  assert.strictEqual(await phone.$eval('#path .folder', (a) => a.textContent + ' ' + a.pathname), 'respiration.md /home/unit-2')
+  for (const to of ['#to-chat', '#to-course']) {
+    await phone.click(to)
+    await phone.evaluate(() => showShare({ on: true, link: 'https://example.org/share', qr: '', show: true }))
+    assert.ok(await phone.isVisible('#share-stop'), to)
+    await phone.keyboard.press('Escape')
+  }
+}
+
+// the path as text, the address, and the name of the file in it
+function at(page, search, text) {
+  return page.waitForFunction(([search, text]) => {
+    const path = [...document.querySelectorAll('#path .root, #path .folders a, #path .file')]
+    return location.search === search && path.map((el) => el.textContent).join('/') === text
+  }, [search, text], { timeout: 5000 })
+}
+
+// listings, files and the start course open in the frame, the chat stays
+sections.files = async () => {
+  const s = await serve('README.md')
+  const first = `?${s.origin}/README.md`
+  for (const open of [true, false]) {
+    const p = await openShell(`${s.origin}/liascript/chat.html${first}`)
+    if (!open) await p.evaluate(() => (document.querySelector('#chat').open = false))
+    await p.evaluate(() => (window.shellMark = true))
+    const same = async () => {
+      assert.strictEqual(await p.evaluate(() => document.querySelector('#chat').open), open)
+      assert.strictEqual(await p.evaluate(() => window.shellMark), true)
+    }
+    await at(p, first, 'Project folder/README.md')
+    assert.strictEqual(await p.isDisabled('#home'), true, 'it is open already')
+
+    await p.click('#path .root')
+    await at(p, '?/home', 'Project folder')
+    assert.strictEqual(await p.isDisabled('#home'), false)
+    await p.frameLocator('#course').locator('a:has-text("unit-2")').click()
+    await at(p, '?/home/unit-2', 'Project folder/unit-2')
+    for (const file of ['notes.txt', 'dot.png', 'a.pdf']) {
+      await p.frameLocator('#course').locator(`a:has-text("${file}")`).click()
+      await at(p, '?/home/unit-2/' + file, 'Project folder/unit-2/' + file)
+      assert.match(await p.title(), new RegExp(file.replace('.', '\\.')))
+      assert.strictEqual(await p.isDisabled('#devices'), true)
+      await same()
+      await p.click('#path .folders a')
+      await at(p, '?/home/unit-2', 'Project folder/unit-2')
+    }
+    await p.click('#home')
+    await at(p, first, 'Project folder/README.md')
+    await p.waitForFunction(() => document.querySelector('#home').disabled)
+    await same()
+    await p.context().close()
+  }
+
+  // F5, a link of its own in a tab, also where a name looks like HTML
+  for (const file of ['notes.txt', 'dot.png', 'a.pdf']) {
+    const p = await newPage()
+    await p.goto(`${s.origin}/home/unit-2/${file}`)
+    await at(p, '?/home/unit-2/' + file, 'Project folder/unit-2/' + file)
+    await p.reload()
+    await at(p, '?/home/unit-2/' + file, 'Project folder/unit-2/' + file)
+    await p.context().close()
+  }
+  const evil = await newPage()
+  await evil.goto(`${s.origin}/liascript/chat.html?${s.origin}/${encodeURIComponent('<img src=x onerror=alert(1)>.md')}`)
+  await evil.waitForFunction(() => document.querySelector('#path .file')?.textContent === '<img src=x onerror=alert(1)>.md')
+  assert.strictEqual(await evil.locator('#top img').count(), 0)
+
+  // a link of the course to a file: in the frame, Back leads to the course
+  const links = `?${s.origin}/unit-2/links.md`
+  const p = await openShell(`${s.origin}/liascript/chat.html${links}`)
+  await p.frameLocator('#course').locator('a[href$="a.pdf"]').click()
+  await at(p, '?/home/unit-2/a.pdf', 'Project folder/unit-2/a.pdf')
+  assert.strictEqual(p.context().pages().length, 1)
+  await p.goBack()
+  await at(p, links, 'Project folder/unit-2/links.md')
+
+  // a frame that cannot be read (the PDF viewer of Firefox): the click tells
+  // the file, and after F5 the address. The agent hears of it too.
+  const closed = await newPage()
+  await closed.route((url) => url.pathname === '/home/unit-2/a.pdf', (route) =>
+    route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': 'sandbox' }, body: 'PDF' }))
+  await closed.goto(`${s.origin}/liascript/chat.html${links}`)
+  const reported = () => closed.waitForRequest((r) => r.url().endsWith('/agent') && (r.postData() || '').includes('"title":"/home/unit-2/a.pdf"'))
+  let report = reported()
+  await closed.frameLocator('#course').locator('a[href$="a.pdf"]').click()
+  await at(closed, '?/home/unit-2/a.pdf', 'Project folder/unit-2/a.pdf')
+  assert.strictEqual(await closed.title(), 'a.pdf')
+  await report
+  report = reported()
+  await closed.reload()
+  await at(closed, '?/home/unit-2/a.pdf', 'Project folder/unit-2/a.pdf')
+  await report
+  assert.strictEqual(await closed.title(), 'a.pdf')
+
+  // a web page: its host
+  await p.evaluate(() => window.dispatchEvent(new MessageEvent('message', {
+    data: { web: 'https://example.org/a', title: 'Web' },
+    source: document.querySelector('#course').contentWindow,
+  })))
+  await at(p, '?web=https%3A%2F%2Fexample.org%2Fa', 'Project folder/example.org')
+
+  // the language of the course
+  write('deutsch.md', '<!--\nlanguage: de\n-->\n\n# Deutsch\n\nEins\n')
+  const de = await openShell(`${s.origin}/liascript/chat.html?${s.origin}/deutsch.md`)
+  await at(de, `?${s.origin}/deutsch.md`, 'Projektordner/deutsch.md')
+
+  // without a first course the house leads nowhere
+  const folder = await serve('.')
+  const none = await newPage()
+  await none.goto(folder.origin + '/')
+  await at(none, '?/home', 'Project folder')
+  assert.strictEqual(await none.isDisabled('#home'), true)
+}
+
+// web page and phone fold out below the bar, one at a time
+sections.popovers = async () => {
+  const s = await serve('README.md')
+  const url = `${s.origin}/liascript/chat.html?${s.origin}/README.md`
+  for (const width of [320, 390, 1280]) {
+    const p = await openShell(url, { width, height: 844 })
+    await p.route('**/share', (route) => {
+      const { on } = route.request().postDataJSON()
+      return route.fulfill({ json: on ? { link: 'https://example.org/share', qr: '<svg viewBox="0 0 1 1"></svg>' } : {} })
+    })
+    if (width === 1280) await p.evaluate(() => (document.querySelector('#chat').open = false))
+    const view = await p.evaluate(() => document.body.dataset.view)
+    const expanded = async () => [await p.getAttribute('#browse', 'aria-expanded'), await p.getAttribute('#phone', 'aria-expanded')]
+    const shown = async (id) => {
+      const b = await box(p, id)
+      const top = await box(p, '#top')
+      assert.ok(b.left >= 0 && b.right <= width && b.bottom <= 844 && b.top === top.bottom, width + id + JSON.stringify(b))
+      assert.strictEqual(await p.locator('#chat ' + id).count(), 0)
+      assert.ok(await p.evaluate(([id, x, y]) => !!document.elementFromPoint(x, y).closest(id), [id, b.left + 8, b.top + 8]), id + ' is covered')
+    }
+
+    await p.waitForSelector('#phone:not([hidden])')
+    assert.deepStrictEqual(await expanded(), ['false', 'false'])
+    await p.click('#phone')
+    await p.waitForSelector('#share:not([hidden])')
+    await shown('#share')
+    assert.deepStrictEqual(await expanded(), ['false', 'true'])
+    await p.click('#browse')
+    assert.strictEqual(await p.isVisible('#share'), false)
+    await shown('#address')
+    assert.deepStrictEqual(await expanded(), ['true', 'false'])
+    assert.strictEqual(await p.evaluate(() => document.activeElement.name), 'url')
+    await p.keyboard.press('Escape')
+    assert.strictEqual(await p.isVisible('#address'), false)
+    assert.strictEqual(await p.evaluate(() => document.activeElement.id), 'browse')
+    assert.deepStrictEqual(await expanded(), ['false', 'false'])
+
+    // the server opens it, e.g. for the tool share; an error as well
+    await p.click('#browse')
+    await p.evaluate(() => showShare({ on: true, link: 'https://example.org/share', qr: '', show: true }))
+    assert.strictEqual(await p.isVisible('#address'), false)
+    await shown('#share')
+    await p.keyboard.press('Escape')
+    assert.strictEqual(await p.evaluate(() => document.activeElement.id), 'phone')
+    await p.click('#phone')
+    await p.click('#share-stop')
+    await p.waitForSelector('#share', { state: 'hidden' })
+    assert.strictEqual(await p.getAttribute('#phone', 'aria-pressed'), 'false')
+    await p.unroute('**/share')
+    await p.route('**/share', (route) => route.fulfill({ status: 409, json: { error: 'busy' } }))
+    await p.click('#browse')
+    await p.click('#phone')
+    await p.waitForSelector('#share-error:not([hidden])')
+    assert.strictEqual(await p.isVisible('#address'), false)
+
+    // opening them changes neither the view of a phone nor the chat
+    assert.strictEqual(await p.evaluate(() => document.body.dataset.view), view)
+    assert.strictEqual(await p.evaluate(() => document.querySelector('#chat').open), width !== 1280)
+    await p.context().close()
+  }
+
+  // until the server offers it there is no phone, e.g. on the device of --share
+  const alone = await newPage()
+  await alone.route('**/gotoLine*', (route) => route.abort())
+  await alone.goto(url)
+  await alone.waitForSelector('#browse')
+  assert.strictEqual(await alone.isVisible('#phone'), false)
+
+  const off = await serve('README.md', '--proxy', 'off')
+  const p = await openShell(`${off.origin}/liascript/chat.html?${off.origin}/README.md`)
+  await p.waitForSelector('#browse', { state: 'hidden' })
+}
+
+// through --share, see check-view.js: one bar, and all links in its folder
+sections.share = async () => {
+  const s = await serve('README.md')
+  const base = '/share/tab-x'
+  const proxy = http.createServer((req, res) => {
+    if (!req.url.startsWith(base + '/')) {
+      res.setHeader('Content-Type', 'text/html')
+      return res.end(`<iframe src="${base}/" style="width: 1000px; height: 700px"></iframe>`)
+    }
+    const headers = {
+      ...req.headers,
+      host: `127.0.0.1:${s.port}`,
+      origin: `http://127.0.0.1:${s.port}`,
+      'x-lia-origin': `http://127.0.0.1:${proxy.address().port}${base}`,
+    }
+    delete headers['sec-fetch-dest']
+    const out = http.request({ host: '127.0.0.1', port: s.port, method: req.method, path: req.url.slice(base.length), headers }, (back) => {
+      res.writeHead(back.statusCode, back.headers)
+      back.pipe(res)
+    })
+    out.on('error', () => res.destroy())
+    res.on('close', () => out.destroy())
+    req.pipe(out)
+  })
+  await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve))
+  try {
+    const p = await newPage()
+    await p.goto(`http://127.0.0.1:${proxy.address().port}/share/`)
+    // the shell with this path, and no other bar in any frame
+    const shell = async (text) => {
+      for (let i = 0; i < 100; i++) {
+        const bars = []
+        for (const f of p.frames()) {
+          const path = await f.evaluate(() =>
+            document.querySelector('#top') &&
+            [...document.querySelectorAll('#path .root, #path .folders a, #path .file')].map((el) => el.textContent).join('/')).catch(() => null)
+          if (path !== null) bars.push([f, path])
+        }
+        if (bars.length === 1 && bars[0][1] === text) {
+          const links = await bars[0][0].$$eval('#path a', (all) => all.map((a) => new URL(a.href).pathname))
+          assert.ok(links.length && links.every((l) => l.startsWith(base + '/')), String(links))
+          return bars[0][0]
+        }
+        await p.waitForTimeout(100)
+      }
+      throw new Error(`not one bar with "${text}" in ${p.frames().map((f) => f.url()).join(' ')}`)
+    }
+    const frame = await shell('Project folder/README.md')
+    await frame.click('#path .root')
+    const listing = await shell('Project folder')
+    await listing.frameLocator('#course').locator('a:has-text("unit-2")').click()
+    await (await shell('Project folder/unit-2')).frameLocator('#course').locator('a:has-text("links.md")').click()
+    const course = (await shell('Project folder/unit-2/links.md')).frameLocator('#course')
+    await course.locator('a[href$="a.pdf"]').click()
+    await (await shell('Project folder/unit-2/a.pdf')).click('#home')
+    await shell('Project folder/README.md')
+  } finally {
+    proxy.close()
+    proxy.closeAllConnections()
+  }
 }
 
 // nothing of the shell covers the arrows of LiaScript, see check-view.js

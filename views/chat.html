@@ -531,28 +531,45 @@
       #autoread-box:has(:focus-visible) {
         outline: 2px solid var(--accent);
       }
-      #address:not([hidden]) {
+      /* below the bar at the right, a docked chat lies behind them. Above the
+         card and the switch of a phone. */
+      #address:not([hidden]),
+      #share:not([hidden]) {
         display: flex;
-        padding: 0.4rem 0.75rem;
-        border-bottom: 1px solid var(--line);
+        position: fixed;
+        top: var(--top);
+        right: 0;
+        z-index: 4;
+        box-sizing: border-box;
+        width: 26rem;
+        max-width: 100%;
+        max-height: calc(100dvh - var(--top));
+        overflow: auto;
+        padding: 0.75rem;
+        border: 1px solid var(--bar-line);
+        border-top: 0;
+        border-bottom-left-radius: 14px;
+        background: var(--bar-bg);
+        color: var(--bar-ink);
+        box-shadow: 0 10px 30px -8px rgb(0 0 0 / 0.35);
       }
       #address input {
         flex: 1;
+        min-width: 0;
         font: inherit;
+        /* iOS zooms into a field with a smaller font */
+        font-size: 16px;
         padding: 0.3rem 0.6rem;
-        border: 1px solid var(--line);
+        border: 1px solid var(--bar-line);
         border-radius: 8px;
-        background: rgba(var(--surface), 0.85);
+        background: var(--bar-bg);
         color: inherit;
       }
-      /* the 📱 of the bar: link and QR code for a phone (--share) */
+      /* link and QR code for a phone (--share) */
       #share:not([hidden]) {
-        display: flex;
         gap: 0.75rem;
         align-items: flex-start;
-        padding: 0.5rem 0.75rem;
-        font-size: 0.85em;
-        border-bottom: 1px solid var(--line);
+        font-size: 0.9em;
       }
       #share-qr {
         flex: none;
@@ -573,6 +590,9 @@
       #share-error {
         color: #c62828;
       }
+      .lia-variant-dark #share-error {
+        color: #ff8a80;
+      }
       .share-actions {
         display: flex;
         flex-wrap: wrap;
@@ -581,7 +601,7 @@
       .share-actions button {
         font: inherit;
         padding: 0.2rem 0.6rem;
-        border: 1px solid var(--line);
+        border: 1px solid var(--bar-line);
         border-radius: 8px;
         background: none;
         color: inherit;
@@ -589,11 +609,11 @@
       }
       .share-actions button:hover,
       .share-actions button:focus-visible {
-        background: var(--soft);
-        color: var(--accent);
+        background: var(--bar-surface);
+        color: var(--bar-brand);
       }
       .share-note {
-        color: var(--muted);
+        color: var(--bar-muted);
       }
       #mute-info {
         margin: 0;
@@ -1019,7 +1039,7 @@
         </svg>
         <span data-t="Devices">Devices</span>
       </button>
-      <button id="browse" type="button" title="Open a web page" data-t-title="Open a web page" aria-label="Open a web page" data-t-aria-label="Open a web page">
+      <button id="browse" type="button" title="Open a web page" data-t-title="Open a web page" aria-expanded="false" aria-label="Open a web page" data-t-aria-label="Open a web page">
         <svg viewBox="0 0 24 24" aria-hidden="true">
         <circle cx="12" cy="12" r="10" />
         <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
@@ -1027,7 +1047,7 @@
         </svg>
         <span data-t="Web page">Web page</span>
       </button>
-      <button id="phone" type="button" aria-pressed="false" hidden title="Open on a phone" data-t-title="Open on a phone" aria-label="Open on a phone" data-t-aria-label="Open on a phone">
+      <button id="phone" type="button" aria-pressed="false" aria-expanded="false" hidden title="Open on a phone" data-t-title="Open on a phone" aria-label="Open on a phone" data-t-aria-label="Open on a phone">
         <svg viewBox="0 0 24 24" aria-hidden="true">
         <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
         <path d="M12 18h.01" />
@@ -1044,6 +1064,33 @@
         <span id="size"></span>
       </div>
     </header>
+    <!-- fold out below the bar, one at a time -->
+    <form id="address" hidden>
+      <input
+        name="url"
+        type="text"
+        inputmode="url"
+        aria-label="Web address"
+        data-t-aria-label="Web address"
+        placeholder="https://de.wikipedia.org/wiki/…"
+      />
+    </form>
+    <div id="share" hidden>
+      <div id="share-qr"></div>
+      <div class="share-text">
+        <p data-t="Scan it with the phone: course and chat open there, you continue where you are.">
+          Scan it with the phone: course and chat open there, you continue where you are.
+        </p>
+        <p id="share-error" role="alert" hidden></p>
+        <p class="share-actions">
+          <button id="share-copy" type="button" data-t="Copy link">Copy link</button>
+          <button id="share-stop" type="button" data-t="Stop sharing">Stop sharing</button>
+        </p>
+        <p class="share-note" data-t="Anyone with the link sees the course and the chat and can write to the assistant.">
+          Anyone with the link sees the course and the chat and can write to the assistant.
+        </p>
+      </div>
+    </div>
     <!-- the frame is only resized, never moved: that would reload the course -->
     <div id="view">
       <div id="holder">
@@ -1060,7 +1107,7 @@
           <span class="text"></span><span data-t="To the course">To the course</span>
         </button>
         <div id="bar">
-          <!-- the icons: the icon font of the player (chat.css), and four of
+          <!-- the icons: the icon font of the player (chat.css), and one of
                Lucide (ISC license, lucide.dev) where it has none -->
           <select id="sessions" aria-label="Chat"></select>
           <div id="agents" role="radiogroup" aria-label="Agent" data-t-aria-label="Agent" hidden></div>
@@ -1095,45 +1142,12 @@
           >
             <i class="icon" aria-hidden="true">&#xea58;</i>
           </button>
-          <button id="files" class="tool" type="button" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
-              />
-            </svg>
-          </button>
           <button id="dock" class="tool" type="button" aria-pressed="false" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <rect width="18" height="18" x="3" y="3" rx="2" />
               <path d="M15 3v18" />
             </svg>
           </button>
-        </div>
-        <form id="address" hidden>
-          <input
-            name="url"
-            type="text"
-            inputmode="url"
-            aria-label="Web address"
-            data-t-aria-label="Web address"
-            placeholder="https://de.wikipedia.org/wiki/…"
-          />
-        </form>
-        <div id="share" hidden>
-          <div id="share-qr"></div>
-          <div class="share-text">
-            <p data-t="Scan it with the phone: course and chat open there, you continue where you are.">
-              Scan it with the phone: course and chat open there, you continue where you are.
-            </p>
-            <p id="share-error" role="alert" hidden></p>
-            <p class="share-actions">
-              <button id="share-copy" type="button" data-t="Copy link">Copy link</button>
-              <button id="share-stop" type="button" data-t="Stop sharing">Stop sharing</button>
-            </p>
-            <p class="share-note" data-t="Anyone with the link sees the course and the chat and can write to the assistant.">
-              Anyone with the link sees the course and the chat and can write to the assistant.
-            </p>
-          </div>
         </div>
         <p
           id="mute-info"
@@ -1217,6 +1231,7 @@
     <script src="teachers.js"></script>
     <script src="avatar.js"></script>
     <script src="activity.js"></script>
+    <script src="bar.js"></script>
     <script src="device.js"></script>
     <script src="chat.js"></script>
     <!-- course and chat take turns on a phone -->
