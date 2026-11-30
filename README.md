@@ -235,8 +235,9 @@ liascript-mcp --input ../LiaBooks/docs/README.md
 
 ![preview](pics/preview.gif)
 
-Without `--mcp` there is a bar above the course, it does not cover anything of
-it:
+There is a bar above the course, it does not cover anything of it. With `--mcp`
+it also has the agent, web pages and the link for a phone, see
+[The chat](#the-chat):
 
 - It shows the way back to the start of the course (the house), the folders of
   the current file as links to their files, and **Devices**, which folds out a
@@ -245,8 +246,9 @@ it:
   is only for courses.
 - Links of a course to other files of the project, such as a PDF or an image,
   open below the bar, the back button leads back to the course. `Ctrl` + click
-  (`Cmd` + click) opens them in a new tab. Links to other courses and websites
-  work as before.
+  (`Cmd` + click) opens them in a new tab. Links to other courses work as
+  before, and so do links to websites: without `--mcp` in a new tab, with `--mcp`
+  see [Web pages](#web-pages).
 - `/liascript/index.html?http://localhost:3000/README.md` shows the same course
   without the bar, for example to embed it.
 - `Ctrl+P` (`Cmd+P`) prints the course. The print command in the menu of the
@@ -371,8 +373,8 @@ With `--mcp` the server listens on this computer only, whatever the name.
 ### `--share`
 
 Opens the preview on a phone or another computer, see [On a phone](#on-a-phone).
-Without `--mcp` the terminal prints the link; with `--mcp` the 📱 button of the
-chat switches it on and off. `--share-new` replaces the link, the old one stops
+Without `--mcp` the terminal prints the link; with `--mcp` **Phone** in the bar
+switches it on and off. `--share-new` replaces the link, the old one stops
 working. `--share-web` is only needed for web pages through the link, see
 [Web pages](#web-pages).
 
@@ -440,7 +442,7 @@ The agent gets these tools:
 | `read_section`   | one section of a Markdown file, by heading path, slide or line, by default the slide you look at               |
 | `write_section`  | replace or append one section; it refuses if you changed that section since the agent read it                  |
 | `run_in_page`    | run JavaScript in a web page shown in the chat, to read or mark it; only when you ask for it                   |
-| `share`          | the 📱 link for a phone, see [On a phone](#on-a-phone)                                                          |
+| `share`          | the link for a phone, see [On a phone](#on-a-phone)                                                             |
 | `git_login`      | log in to GitHub: the agent gives you a link to a local page where you paste a [token](https://github.com/settings/tokens/new?scopes=repo&description=LiaScript%20DevServer), the agent never sees it |
 | `git_status`, `git_clone`, `git_sync`, `git_tag` | git without an installed git: changes and last commits, clone, commit + pull + push, tag a version |
 | `git_publish`    | a new GitHub repository for the course, with description, topics and the LiaScript link as website            |
@@ -617,8 +619,10 @@ is too short to count.
 
 #### The chat
 
-In this mode a course opens inside a page with a chat on top of it. The course
-lives in a frame of its own, so the chat stays when the course reloads. What
+In this mode a course opens inside a page with a chat. The course lives in a
+frame of its own, so the chat stays when the course reloads. The bar above both
+is there in every view, also with a listing, an image or a PDF, and whether the
+chat is open or not. What
 you type goes to the agent, and its answers are LiaScript, rendered by
 [@liascript/chat](https://www.npmjs.com/package/@liascript/chat) like a course:
 formulas, quizzes, surveys and tasks, executable code, ASCII art, and templates
@@ -630,15 +634,15 @@ it can help when you are stuck. The chat speaks the language of the course
 
 | #  | Control                    | What it does |
 | -- | -------------------------- | ------------ |
-| 1  | **Agent button**           | Robot and name of the agent you talk to; the green dot marks it. A click closes the chat to this button and opens it again. While the chat floats, drag it here to move it. |
+| 1  | **Agent button**           | Robot and name of the agent you talk to; the green dot marks it. A click opens and closes the chat. The head of the open chat shows the same agent: a click closes the chat, and while it floats, drag it there to move it. |
 | 2  | **Chat menu**              | Every saved conversation, titled with your first message, and `+ New chat`. Pick one to continue it: the agent is told and reads it first. |
 | 3  | **Agents**                 | One robot per agent, shown when the agent works with two or more (e.g. a tutor and an author). A click switches whom you talk to. |
 | 4  | **New chat**               | Starts a new conversation, the same as `+ New chat` in the menu. An empty chat is not saved. |
 | 5  | **Read everything aloud**  | When switched on, every new message and the agent's progress lines are read aloud as they arrive. Remembered in this browser. Without speech voices a muted speaker shows here instead, see below. |
-| 6  | **Web page** 🌐            | Opens an address field: type an address and the page opens in place of the course, the chat stays. See [Web pages](#web-pages). |
-| 7  | **Files** 📁               | The file listing of the folder of the course in the frame. Its links open other courses and files of the project. |
-| 8  | **Back to the course** ⌂   | Shows only while the frame shows something else than the course the server started with; leads back to it. |
-| 9  | **Phone** 📱               | Shows a QR code and a link that opens this course and chat on a phone, see [On a phone](#on-a-phone). Highlighted while sharing. |
+| 6  | **Web page**               | Folds out an address field: type an address and the page opens in place of the course, the chat stays. See [Web pages](#web-pages). |
+| 7  | **Path**                   | Where the course or file is. Every folder is a link to its files, which open below the bar, as courses do. Of a web page it shows the host. |
+| 8  | **Back to the course**     | The house leads back to the course the server started with. It is off while that course is open. |
+| 9  | **Phone**                  | Folds out a QR code and a link that opens this course and chat on a phone, see [On a phone](#on-a-phone). Highlighted while sharing. |
 | 10 | **Dock / float**           | Docked, the chat is a column at the right edge and the course ends left of it; floating, it hovers over the course. Only on windows of 768 px and wider. Remembered. |
 | 11 | **Messages**               | The conversation. Each message of the agent has a read-aloud button ▷ and a footer with the agent's robot, name and time. A link to `#3` moves the course to slide 3. |
 | 12 | **Stage**                  | The robot of the current agent. Its bottom row runs while the agent works, it pulses while a question waits for you, and it moves its mouth while a message is read aloud. |
@@ -647,16 +651,18 @@ it can help when you are stuck. The chat speaks the language of the course
 | 15 | **Attach** 📎              | Sends files to the agent (up to 25 MB each). They land in `uploads/` of the project and appear in the chat as image, video, audio or link. Dropping a file on the chat does the same. |
 | 16 | **Input**                  | Your message. `Enter` sends, `Shift`+`Enter` starts a new line. |
 | 17 | **Send**                   | Sends the message. A message that does not reach the server, e.g. while it restarts, is kept and gets a `Send again` button. |
+| 18 | **Devices**                | Folds out a preview of the course on phones, tablets, monitors and beamers. Only for courses. |
 
-The chat floating over the course (10), and closed to its button (1):
+The chat floating over the course (10), and closed, with the agent (1) still in
+the bar:
 
 ![The chat floating over the course](https://raw.githubusercontent.com/LiaScript/LiaScript-DevServer/mcp/pics/chat/floating.png)
 
-![The chat closed to its button](https://raw.githubusercontent.com/LiaScript/LiaScript-DevServer/mcp/pics/chat/closed.png)
+![The chat closed, the agent in the bar](https://raw.githubusercontent.com/LiaScript/LiaScript-DevServer/mcp/pics/chat/closed.png)
 
 Floating, the grip in the top left corner resizes the chat; docked, the left
 edge of the column moves the border between course and chat. Place, size and
-mode are remembered in this browser.
+mode are remembered in this browser. The chat never covers the bar.
 
 ##### Questions of the agent
 
@@ -700,14 +706,14 @@ explains why and what helps, see [Reading aloud](#reading-aloud):
 
 ##### Files, other courses and web pages
 
-The address field of 🌐 (6):
+The address field of **Web page** (6). `Escape` closes it:
 
 ![The address field for a web page](https://raw.githubusercontent.com/LiaScript/LiaScript-DevServer/mcp/pics/chat/address.png)
 
-While another file is open, ⌂ (8) leads back to the course and 📁 (7) to the
-folder:
+While another file is open, the house (8) leads back to the course and the path
+(7) to its folders:
 
-![Another course in the frame: home and files](https://raw.githubusercontent.com/LiaScript/LiaScript-DevServer/mcp/pics/chat/home.png)
+![Another course in the frame: the house and the path](https://raw.githubusercontent.com/LiaScript/LiaScript-DevServer/mcp/pics/chat/home.png)
 
 ![The file listing in the frame](https://raw.githubusercontent.com/LiaScript/LiaScript-DevServer/mcp/pics/chat/listing.png)
 
@@ -722,7 +728,7 @@ continue your conversations, or add it to `.gitignore` to keep them to yourself.
 
 #### On a phone
 
-The 📱 button in the bar of the chat opens the same course and chat on a phone
+**Phone** in the bar opens the same course and chat on a phone
 or on another computer: it shows a QR code and a link to
 [liascript.github.io/share](https://liascript.github.io/share/), which reaches
 this server over an encrypted WebRTC connection. You navigate there as here, and
@@ -737,7 +743,10 @@ and can write to the agent. Web pages of `--proxy full` do not pass.
 `Copy link` copies the link, `Stop sharing` ends it: the link stops working
 until you switch it on again, then it is the same link.
 
-On a screen narrower than 768 px course and chat take turns. The bar at the
+On a screen narrower than 768 px course and chat take turns. The bar at the top
+keeps the house, the name of the file as a link to its folder, web page and
+phone. The house, that link and a web page you open lead to the course. There
+is no device preview there. The bar at the
 bottom switches: `Course` with the number of the slide, `Chat` with the number
 of messages you have not seen yet. While the course shows, the newest message
 of the agent (or its progress line) peeks above the bar; a tap opens the chat.
@@ -753,13 +762,13 @@ with `To the course`. A question of the agent opens the chat by itself, a
 #### Web pages
 
 The chat can show any web page in place of the course, so you can read it
-together with the agent: open it with 🌐, ask the agent, or click a link to
+together with the agent: open it with **Web page** in the bar, ask the agent, or click a link to
 another site in a course. `--proxy` decides how:
 
 - `read` (default): the devServer fetches the page for the frame, without your
   cookies or logins. Styles, images and scripts load from the site itself.
   Single page apps may break.
-- `off`: no web pages; 🌐 is hidden and links to other sites open in a new tab.
+- `off`: no web pages; **Web page** is hidden and links to other sites open in a new tab.
 - `full` (experimental): everything goes through the devServer, with cookies,
   forms and single page apps, in memory only. Some sites hang Firefox.
 

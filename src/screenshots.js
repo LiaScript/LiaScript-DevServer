@@ -98,10 +98,11 @@ async function mark(page, marks) {
       const el = document.querySelector(selector)
       if (!el || !el.getClientRects().length) return
       const r = el.getBoundingClientRect()
-      // a small control: its top right corner; a wide one: inside its right end; c: next to its middle
+      // a small control: its top right corner; a wide one: inside its right end; c: next to its middle;
+      // below: under its middle, for the bar at the top of the window
       at = at || (r.width < 60 ? 'corner' : 'end')
-      const x = at == 'c' ? r.left + r.width / 2 + 24 : at == 'end' ? r.right - 30 : r.right - 13
-      const y = at == 'end' ? r.top + r.height / 2 - 11 : r.top - 9
+      const x = at == 'below' ? r.left + r.width / 2 - 11 : at == 'c' ? r.left + r.width / 2 + 24 : at == 'end' ? r.right - 30 : r.right - 13
+      const y = at == 'below' ? r.bottom - 4 : at == 'end' ? r.top + r.height / 2 - 11 : r.top - 9
       const b = document.createElement('div')
       b.className = 'shot-mark'
       b.textContent = n
@@ -115,10 +116,17 @@ async function mark(page, marks) {
 }
 const unmark = (page) => page.evaluate(() => document.querySelectorAll('.shot-mark').forEach((m) => m.remove()))
 
-async function shoot(target, name) {
+async function shoot(target, name, options) {
   await sleep(600)
-  await target.screenshot({ path: path.join(OUT, name + '.png') })
+  await target.screenshot({ path: path.join(OUT, name + '.png'), ...options })
   console.log('📸 pics/chat/' + name + '.png')
+}
+
+// the right part of the bar with what is folded out below it
+async function popover(page, selector, name) {
+  const { y, height } = await page.locator(selector).boundingBox()
+  const { width } = page.viewportSize()
+  await shoot(page, name, { clip: { x: width - 560, y: 0, width: 560, height: Math.ceil(y + height + 16) } })
 }
 
 async function main() {
@@ -136,7 +144,7 @@ async function main() {
   await context.addInitScript(VOICES)
   const page = await context.newPage()
   await page.goto(state.url)
-  await page.waitForSelector('#who')
+  await page.waitForSelector('#chat-button')
   await sleep(2500)
 
   await tool('set_agent', {
@@ -161,15 +169,15 @@ async function main() {
 
   // 1 the overview, docked (the first visit on a wide window docks)
   const MARKS = [
-    [1, '#who'],
+    [1, '#chat-button', 'below'],
     [2, '#sessions'],
     [3, '#agents'],
     [4, '#new'],
     [5, '#autoread-box'],
-    [6, '#browse'],
-    [7, '#files'],
-    [8, '#home'],
-    [9, '#phone'],
+    [6, '#browse', 'below'],
+    [7, '#path .file', 'below'],
+    [8, '#home', 'below'],
+    [9, '#phone', 'below'],
     [10, '#dock'],
     [11, '#log'],
     [12, '#bot'],
@@ -178,6 +186,7 @@ async function main() {
     [15, '#attach'],
     [16, 'textarea[name=text]'],
     [17, '#send'],
+    [18, '#devices', 'below'],
   ]
   await mark(page, MARKS)
   await shoot(page, 'overview')
@@ -190,23 +199,23 @@ async function main() {
   await page.click('#dock')
   await shoot(page, 'floating')
 
-  // closed: only the button with the agent
-  await page.click('#who')
+  // closed: the agent is still in the bar
+  await page.click('#chat-button')
   await shoot(page, 'closed')
-  await page.click('#who')
+  await page.click('#chat-button')
 
-  // the address field of 🌐
+  // the address field of Web page
   await page.click('#browse')
-  await shoot(page.locator('#panel'), 'address')
+  await popover(page, '#address', 'address')
   await page.click('#browse')
 
-  // another file: ⌂ leads back, 📁 to the listing
+  // another file: the house leads back, the path to the listing
   await tool('goto', { file: 'other.md' })
   await sleep(1500)
-  await mark(page, [[7, '#files'], [8, '#home']])
+  await mark(page, [[7, '#path .file', 'below'], [8, '#home', 'below']])
   await shoot(page, 'home')
   await unmark(page)
-  await page.click('#files')
+  await page.click('#path .root')
   await shoot(page, 'listing')
   await page.click('#home')
   await sleep(1500)
@@ -234,11 +243,11 @@ async function main() {
     await tool('set_agent', { name: 'tutor', emoji: '🧑‍🏫', label: 'Tutor', persona: null, view: 'author' })
   } else console.error('find_teacher gave no ids, no teacher shots')
 
-  // 📱 share: needs the signalling servers on the internet, else no shot
+  // Phone (share): needs the signalling servers on the internet, else no shot
   try {
     await tool('share', { on: true })
     await sleep(2000)
-    await shoot(page.locator('#panel'), 'share')
+    await popover(page, '#share', 'share')
     await tool('share', { on: false })
   } catch (e) {
     console.error('no share shot: ' + e.message)
@@ -262,7 +271,7 @@ async function main() {
   const quiet = await silent.newPage()
   await page.close()
   await quiet.goto(state.url)
-  await quiet.waitForSelector('#who')
+  await quiet.waitForSelector('#chat-button')
   await sleep(4000)
   if (await quiet.isVisible('#mute')) {
     await quiet.click('#mute')

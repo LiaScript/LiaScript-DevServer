@@ -135,10 +135,13 @@ Erst nach dem Merge von main in mcp. Das Verhalten der vorhandenen Funktionen bl
 - **Shell ohne `--mcp`:** `chat.html` wird dann nicht ausgeliefert. Dieser Modus nutzt deshalb `view.html` und verhält
   sich wie main, mit denselben Einstiegen. Nur die Hosts kommen aus `originOf()`.
 - **`--share`:** Alle Pfade beider Shells funktionieren auch mit `BASE`, denn `--share` gibt es mit und ohne `--mcp`.
+  Die Share-Seite zeigt den Server in einem Frame. Ohne `--mcp` erscheint die Leiste dort trotzdem, wenn die Adresse
+  einen Ordner hat (`BASE`) und der Frame darum lesbar ist und nicht der von `view.html` selbst. Ein Ordner als Start
+  führt direkt in die Shell, weil der Browser durch den Tunnel kein `Sec-Fetch-Dest` sendet.
 - **Immer sichtbar (Wunsch des Nutzers vom 2026-11-30):** Die Leiste bleibt in jeder Ansicht stehen, auch bei offenem
   Chat und auf schmalen Bildschirmen in der Chatansicht. Wer die Leiste benutzt, schließt damit nicht den Chat. Nur
   der Chat-Knopf öffnet und schließt ihn. Mit `--mcp` ist so auch der Agent bei Dateilisten, Bildern und PDFs immer zu
-  sehen, geschlossen als Chat-Knopf. Öffnet ein Tab eine Datei aus `/home/…` direkt, leitet der Server dafür wie schon
+  sehen, geschlossen als Chat-Knopf (unter 768 px über „Course | Chat“ unten). Öffnet ein Tab eine Datei aus `/home/…` direkt, leitet der Server dafür wie schon
   bei Ordnern zu `chat.html?/home/…` um, außer bei Kursen (`.md`).
 - **Leiste:** Über die ganze Breite, vor `#course`. Nach „Devices“ folgen „Web page“, „Phone“ und der Chat-Knopf. Die
   Gerätezeile ändert wie auf main die Größe von `#course`, statt die Geräteseite in den Frame zu laden. `isPlayer()`,
@@ -149,7 +152,8 @@ Erst nach dem Merge von main in mcp. Das Verhalten der vorhandenen Funktionen bl
   offen ist, wird es nicht ausgeblendet, sondern deaktiviert. Auch die Deaktivierung im zweiten Fall ist ein
   **(Vorschlag)**.
 - **Webseite und Handy:** `#address` und `#share` ziehen aus dem Panel in Ausklappfelder unter der Leiste. Es ist immer
-  nur eines offen, und Escape schließt es. „Phone“ erscheint wie heute erst, wenn der Server es anbietet, also nicht
+  nur eines offen, und Escape schließt es. Sie liegen rechts unter der Leiste und dürfen dort den oberen Teil eines
+  angedockten Chats verdecken (vom Nutzer freigegeben). „Phone“ erscheint wie heute erst, wenn der Server es anbietet, also nicht
   auf dem Gerät, das über `--share` verbunden ist. `#share` ist kein Teil der Leiste im DOM und kann sich auch ohne
   sie öffnen, z. B. durch das Tool `share` oder bei einem Fehler.
 - **Chat-Knopf:** Bei geschlossenem Chat ersetzt der Knopf in der Leiste die schwebende Pille. Er zeigt wie sie

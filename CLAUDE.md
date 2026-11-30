@@ -16,6 +16,7 @@ npm run lib      # tsc-compiles src/lib.ts -> dist/lib.js (+ .d.ts), commonjs mo
 npm run shebang  # makes dist/index.js executable, the #! line is the first one of src/index.ts
 node src/check.js  # end-to-end check of --mcp against the BUILT dist/index.js, so run `npm run build` first
 node src/check-view.js  # the bar of view.html without --mcp, headless, also against the BUILT dist/ (same variables as below)
+node src/check-shell.js  # the bar of chat.html with --mcp, headless, also against the BUILT dist/ (same variables as below)
 node src/screenshots.js  # the README's pics/chat/*.png, headless (PLAYWRIGHT_MODULE_PATH, PLAYWRIGHT_CHROMIUM_PATH)
 ```
 
@@ -23,7 +24,8 @@ The README links its screenshots by absolute `raw.githubusercontent.com/…/<bra
 images against the default branch, where the `mcp` and `lms` pictures do not exist. Rerun the script after a change
 of the chat's look and commit the pictures.
 
-`build` always runs `shebang` and `lib` afterward. There is no separate lint or test script. The only automated
+`build` always runs `shebang` and `lib` afterward. The bundle must not contain `package.json` (parcel takes JSON whole,
+also the contact for bugs): `readVersion()` in `src/lib.ts` reads the version at runtime. There is no separate lint or test script. The only automated
 check is `src/check.js`: it spawns `dist/index.js --mcp` in a temporary project folder (the chats land in its
 `.chats/`, not in the repo), speaks JSON-RPC to it and treats every stdout line as protocol, so it also fails on a
 stray `console.log`. It also runs `views/teachers.js` in a `vm` sandbox and renders every persona. `--share` it runs against a y-webrtc signalling server of
@@ -86,7 +88,14 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
     LiaScript.github.io player if `--test` is set. `/liascript/index.html?…` is the course alone.
   - Without `--mcp` the course, listings and files open in the frame of `views/view.html` below a bar with the
     way to the start course (`/start`), the folders and the device preview (`views/device.js`). A tab on `/home/…`
-    becomes `/view?/home/…`, `/device?…` becomes `/view-devices?…`. In agent mode both lead to the chat shell.
+    becomes `/view?/home/…`, `/device?…` becomes `/view-devices?…`. In agent mode both lead to the chat shell,
+    `/view-devices` to `chat-devices.html` (the same file, with the devices open), and `/start` in a frame to the
+    bare course. `views/bar.js` (`window.Bar`) is shared by both shells: `parse`/`render` for the path, `searchOf`
+    for what follows `?` in the shell, and `projectLink`: a plain click on a link of the course to a file of the
+    project opens it in the frame (bubble phase, the course and `agent.js` come first). Firefox hides the address of
+    its PDF viewer, so both shells remember the click (`rememberClick`). In the frame of the share page
+    `view.html` shows its bar too (`framed()`: it has a folder, `BASE`, and can read a `frameElement` other than
+    `#frame`), the script of `views/layouts/index.hbs` does the same for a listing.
   - Optional live reload (`--live`): uses `chokidar` to watch the target folder (also the folder of a single input
     file) and the `reload` npm package to push browser refreshes. chokidar 4 has no globs, so `ignored()` skips
     hidden files and folders and `node_modules` below the root, and every file whose extension is missing from
@@ -123,10 +132,10 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
     restarting an expired Monitor loses nothing. The random token keeps other local users and pages out, a request with an `Origin` is refused. `agentScript` (two script tags injected after
     `gotoScript`: `views/activity.js` and `views/agent.js`, which reuses its `filename__` and `events`) reports slide/title/selection, handles `goto` messages and turns clicks on `agent:` links into
     `command` events. In agent mode the server binds to loopback, checks `Host` on every route and `Origin` on
-    `POST /agent`, and `.md` redirects go to the chat shell instead of the bare player. A folder under `/home` opened
-    as a page (`Sec-Fetch-Dest: document`) becomes `chat.html?/home/…`, the listing in the shell's frame; there its
-    `.md` links go to the bare player (`Sec-Fetch-Dest: iframe`), `chat.js` reports a listing as `file: ''` with the
-    folder as `title` and turns a `goto` with `file` into a player itself. Web pages (`src/web.ts`): the shell can
+    `POST /agent`, and `.md` redirects go to the chat shell instead of the bare player. A folder or file (no course)
+    under `/home` opened as a page (`Sec-Fetch-Dest: document`) becomes `chat.html?/home/…`, in the shell's frame; there its
+    `.md` links go to the bare player (`Sec-Fetch-Dest: iframe`), `chat.js` reports a listing or file as `file: ''` with
+    its `/home/…` as `title` and turns a `goto` with `file` into a player itself. Web pages (`src/web.ts`): the shell can
     show any web page and keep the chat, to read it together with the agent. A proxy on a server and origin of its
     own (`webPort()` = port + 20000, same `Host` check, no `/agent`, cookies never passed on) fetches only the HTML
     document, without cookies. It inserts `<base href>` of the real address and `views/web.js`, which reports
@@ -135,13 +144,13 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
     (`frame-ancestors` = the shell), and a non-HTML answer becomes a redirect to the site. `allowed()` lets through
     public addresses only (SSRF: the page's scripts could otherwise read the LAN through the proxy). It checks the
     `lookup` of every hop and an IP in the URL itself, which asks no DNS. Ways in: `GET /web?url=` of the main app
-    (redirect to the proxy, used by all of them), external links of a course in the shell (`agent.js`), the 🌐
-    address field of `chat.js` and `goto({url})`. The state gets `web`, `getState().url` becomes
+    (redirect to the proxy, used by all of them), external links of a course in the shell (`agent.js`), the
+    address field of `#browse` (`chat.js`) and `goto({url})`. The state gets `web`, `getState().url` becomes
     `chat.html?web=…`, and the event context carries `web` only while it is set (`eventContext()`). Limit: a
     relative `pushState` resolves against the `<base>` and throws, so single page apps break. `views/web.js` polls
     address and title every second, `pushState` and a replaced `<title>` fire no event. `--proxy off|read|full` (11th
     parameter of `start()`, `getState().proxy`, replayed as `{proxy}` to every `?chat` stream after the chat, which sets
-    `data-proxy` on the shell's `<html>`) picks the level: `off` starts no proxy, `/web` answers 404, the 🌐 button
+    `data-proxy` on the shell's `<html>`) picks the level: `off` starts no proxy, `/web` answers 404, `#browse`
     hides, `agent.js` leaves external links to a new tab and `goto({url})` fails. `read` is the proxy above. `full`
     is experimental (`src/full.ts`, runs under the other loopback name than the shell: x.com in a frame of the same
     site hung Firefox, see its header; `testcafe-hammerhead`, required only then, Node ≥ 20, its `lib/client` in
@@ -281,7 +290,7 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
   extension do not pass. `share.ts` also passes `x-lia-token`/`x-lia-web` of the page, which only the LMS of
   `feat/lms` uses. In `--mcp` it is a switch at runtime: `index.ts` hands `server.onShare({on, off, remembered})` in
   (`lib.ts` never loads WebRTC, the tsc build would pull it in; `--types node` keeps werift's DOM types out of it),
-  `setShare(on, take, show)` turns it on or off. Ways in: the 📱 `#phone` of the chat bar (`POST /share {on}`, same
+  `setShare(on, take, show)` turns it on or off. Ways in: `#phone` of the bar (`POST /share {on}`, same
   `Origin`, never with `x-lia-origin`) and the MCP tool `share`. Only local `?chat` streams get `{share: {on, link,
   qr}}` (replayed, `qr()` of `src/qr.ts`, an SVG of attributes only): the phone must not switch off its own link.
   `share.json` keeps `on` per room; a remembered share starts when the instance is used (`wake()`: the first tool
@@ -318,6 +327,16 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
   with the same `data-mouth`/`data-state` classes as the robot (below 40 px only the resting face, only the stage
   speaks and works) and falls back to the robot if `window.Teachers` does not know the id or throws; `Avatar.voice()` takes the gender of the person. The server instructions are at 2046 of
   2048 characters, so the personas live in the tool descriptions only.
+- **The bar of the chat shell** (`#top` in `chat.html`, not `#bar`, which belongs to the chat): over the course and
+  the chat in every view, 36 px (72 px with the devices), below `WIDE` 32 px with icons only. A `ResizeObserver`
+  keeps its height in `--top` of the `body`, every height and `clamp()` subtract it. It holds `#home` (disabled while
+  the start course shows), `#path` (`showPath()`), `#devices` with `#row`, `#browse`, `#phone` and `#chat-button`.
+  The colors are those of the design system (`--bar-*`), not of the course. `#address` and `#share` fold out below it,
+  one at a time (`openPopover()`, Escape closes). Nothing in it closes the chat but `#chat-button`, which shows the
+  agent like `#who` (`showAgents()`); a closed `#chat` is not displayed. `#course` stays a direct frame of the shell
+  and is only resized, in `#view` > `#holder`, never moved: `device.js` (`updateDevices()`, off for a listing, file
+  or web page and on a phone) must not reload it. On a phone there are no devices and no chat button, and
+  `showCourse()` leads from the chat to the course: a link of the path, the house or a web page was opened.
 - **`views/chat.html` + `views/chat.js` + `views/chat.css` + `views/avatar.js`** — the chat shell served at `/liascript/chat.html`: the player in a
   same-origin iframe with the chat on top, so a live reload only reloads the iframe. The messages are LiaScript,
   rendered by `<lia-chat>` of `@liascript/chat` (served from its `dist/` at `/liascript/lia-chat/`, `liachatPath`) in a
@@ -338,7 +357,7 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
   `color-scheme`, else the browser paints it opaque), docked a solid column. Colors are tokens on `:root` of
   `chat.html`, `--hl` is the `--color-highlight` of the course (`accent()`). Font and icons are the player's:
   `lib.ts` serves its hashed files as `/liascript/font/{icon,sans,sans-600}.woff2`, read aloud is `icon-play`/`icon-stop`
-  (``/``), the speaker of the bar is the hidden `#autoread` box; globe, folder, home and dock are inline
+  (``/``), the speaker of the bar is the hidden `#autoread` box; dock and all icons of `#top` are inline
   Lucide SVGs. A green dot marks the current agent. Light or dark is LiaScript's, not the system's: `theme()` reads
   `light` of `localStorage.settings` (player and chat app share it) and sets `lia-variant-dark/light` on the shell
   and the messages, again on every `storage` event. The faces are inline SVG of `avatar.js`, no library.
@@ -353,7 +372,7 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
   `Avatar.role()` takes the role from the name (`teaching`, `artist`, `learner`, `development`, `reviewer`,
   `translator`, `research`, or a word of the name in `ALIASES`), else from the emoji (`EMOJI`), else LED colour,
   case and eyes come from a hash of the name; a robot's role adds its symbol in the three rows above the eyes. The
-  button shows robot and name of the current agent, a row of robots in the bar (`#agents`) appears with two or
+  button in `#top` and the head of the chat (`#who`) show robot and name of the current agent, a row of robots in the bar (`#agents`) appears with two or
   more agents, and every message ends in a footer with the read-aloud button and `robot label HH:MM` (arrival time, the label
   visible because a tooltip is out of reach on a tablet).
   The stage (`#stage`) below the log shows the robot of the current agent next to the progress line: a running
@@ -389,7 +408,7 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
   visit: docked if the window is at least `WIDE` = 768 px, below that it always floats). Docked (`body.docked`,
   only while open) it is a column at the right edge of width `--dock`, the course iframe ends left of it, and
   the grip on its left edge moves the border (16rem chat to 20rem course at least, `dockWidth()`). Floating it
-  stays anchored bottom-right: the button moves it (pointer capture, a drag swallows the click that follows), the
+  stays anchored bottom-right, never over `#top`: its head moves it (pointer capture, a drag swallows the click that follows), the
   grip in the top-left corner resizes `#panel`; `clamp()` keeps both on screen. `localStorage` remembers mode,
   width, place and size. On a phone (below `WIDE`, `views/phone.js`, `body.phone`) course and chat take turns
   on the whole screen instead: a bar `#switch` (`Course` with the slide `#n`, `Chat` with the unread badge),
@@ -408,10 +427,8 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
   formatted in that language.
   The `chat` tool takes an optional `lang`, which becomes the `lang` attribute of the message; `runs()` splits a
   message into passages by the closest `lang` attribute inside the log (never the one of the page itself), so
-  `<span lang="fr">` in the Markdown gets a French voice. While the frame shows another course than `--input` (or a listing or web page), `⌂ Start` in the bar leads
-  back to it (`{home}` in the replay of every `?chat` stream, `showHome()`). 📁 next to it opens the listing of the folder of
-  the course or file in the frame (`courseFolder()`, only for this server, hidden in a listing, `data-listing` of
-  `views/layouts/index.hbs`, or a web page). The listing shows a file of another text type (a `LICENSE`, `.py`, `.ts`)
+  `<span lang="fr">` in the Markdown gets a French voice. While the frame shows another course than `--input` (or a listing or web page), the house (`#home`) leads
+  back to it (`{home}` in the replay of every `?chat` stream, `showHome()`). The listing shows a file of another text type (a `LICENSE`, `.py`, `.ts`)
   as `text/plain` without ETag (`SHOWN`, `isText()`), it was a download before. `.avif` and `.opus` are added to the
   mime 1 table of express (`mime.define`), it had neither. The bar above the log holds the session menu
   (`+ New chat` and the saved chats; the current one counts as new until it has a file) and the robots of the agents.
