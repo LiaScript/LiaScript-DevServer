@@ -106,7 +106,7 @@ async function openPage(url, options) {
 const sections = {}
 
 sections.server = async () => {
-  const PLAYER = '/liascript/index.html?'
+  const PLAYER = '/view?'
   const file = await serve('README.md')
   const other = `127.0.0.1:${file.port}` // not the configured hostname
   const at = (p, host = other) => get(file.origin + p, { Host: host })
@@ -209,7 +209,8 @@ sections.devices = async () => {
   await outer.evaluate((u) => (document.querySelector('#frame').src = u), '/view' + q + '#2')
   await outer.waitForFunction(() => document.querySelector('#frame').contentWindow.location.pathname === '/liascript/index.html')
   assert.strictEqual(await course(outer).evaluate(() => location.hash), '#2')
-  assert.strictEqual(await course(outer).$('#devices'), null)
+  // the number of hits: assert would print a whole element handle, without end
+  assert.strictEqual((await course(outer).$$('#devices')).length, 0)
 }
 
 sections.path = async () => {
@@ -264,7 +265,7 @@ sections.path = async () => {
     await raw.waitForSelector('#path a')
     await raw.click('#devices')
     assert.strictEqual(await raw.isVisible('#row'), true)
-    assert.strictEqual(await raw.$('#path img'), null)
+    assert.strictEqual((await raw.$$('#path img')).length, 0)
   }
 
   // address: slide, own query, F5, another course, back
@@ -315,6 +316,117 @@ sections.path = async () => {
   await p.waitForFunction(() => document.documentElement.classList.contains('dark'))
   await p.reload()
   assert.strictEqual(await dark(), true)
+}
+
+sections.entries = async () => {
+  const s = await serve('README.md', '--live')
+  const bare = await openPage(`${s.origin}/liascript/index.html?${s.origin}/README.md`)
+  assert.strictEqual((await bare.$$('#devices, button[title="Preview on different devices"]')).length, 0)
+
+  // live reload in the frame: slide and bar stay. The client connects only
+  // after the load, a change before that reloads nothing, in no page.
+  const p = await newPage()
+  const connected = p.waitForEvent('websocket')
+  await p.goto(`${s.origin}/start`)
+  await connected
+  await course(p).click('#lia-btn-next')
+  await p.waitForURL(`${s.origin}/view?${s.origin}/README.md#2`)
+  await p.evaluate(() => (window.shell = true))
+  await course(p).evaluate(() => (window.old = true))
+  fs.appendFileSync(path.join(PROJECT, 'README.md'), '\nchanged\n')
+  await p.waitForFunction(() => {
+    const w = document.querySelector('#frame').contentWindow
+    return !w.old && w.document.querySelector('#lia-btn-prev')
+  })
+  assert.strictEqual(await p.evaluate(() => window.shell), true)
+  assert.match(p.url(), /README\.md#2$/)
+
+  // from the listing into the view and, with the house, back to the first course
+  await p.click('#path a')
+  await p.click('a:has-text("unit-2")')
+  await p.click('a:has-text("respiration.md")')
+  await p.waitForURL(`${s.origin}/view?${s.origin}/unit-2/respiration.md*`)
+  await p.click('#start')
+  await p.waitForURL(`${s.origin}/view?${s.origin}/README.md*`)
+
+  // the library: gotoLine into the frame, LIA.lineGoto out of it
+  const lib = require('../dist/lib.js')
+  const port = await freePort()
+  const calls = []
+  lib.init()
+  await lib.start(port, undefined, path.join(PROJECT, 'README.md'), undefined, false, false, false, (...a) => calls.push(a))
+  try {
+    const g = await openPage(`http://localhost:${port}/start`)
+    await course(g).evaluate(() => (window.LIA.gotoLine = (n) => (window.line = n)))
+    lib.gotoLine(7, '/README.md')
+    await g.waitForFunction(() => document.querySelector('#frame').contentWindow.line === 7)
+    await course(g).evaluate(() => window.LIA.lineGoto(3))
+    for (let i = 0; i < 50 && !calls.length; i++) await new Promise((r) => setTimeout(r, 100))
+    assert.deepStrictEqual(calls, [[3, '/README.md']])
+    await g.context().close() // its event stream would keep the server open
+  } finally {
+    lib.stop()
+  }
+}
+
+sections.arrows = async () => {
+  const s = await serve('README.md')
+  const q = `?${s.origin}/README.md#2`
+  const ARROWS = ['lia-btn-prev', 'lia-btn-next']
+  // what a click on the middle of an arrow hits, and where that is
+  const hit = (id) => {
+    const r = document.getElementById(id).getBoundingClientRect()
+    const x = r.left + r.width / 2
+    const y = r.top + r.height / 2
+    return { x, y, ok: document.elementFromPoint(x, y)?.closest('button')?.id === id }
+  }
+  // LiaScript takes only complete settings, so we change its own
+  const first = await openPage(`${s.origin}/liascript/index.html${q}`)
+  const saved = await first.waitForFunction(() => localStorage.getItem('settings'))
+  const settings = JSON.parse(await saved.jsonValue())
+  await first.context().close()
+
+  let compared = 0
+  for (const width of [390, 600, 767, 900, 1280])
+    for (const mode of ['Textbook', 'Presentation', 'Slides'])
+      for (const toc of [true, false]) {
+        const init = `localStorage.setItem('settings', ${JSON.stringify(JSON.stringify({ ...settings, mode, table_of_contents: toc }))})`
+        const bare = await openPage(`${s.origin}/liascript/index.html${q}`, { width, height: 752, init })
+        const view = await openPage(`${s.origin}/view${q}`, { width, height: 800, init })
+        // without this every mode may silently be the same one
+        for (const f of [bare, course(view)]) {
+          const canvas = await f.locator('.lia-canvas').getAttribute('class')
+          assert.ok(canvas.includes('lia-mode--' + mode.toLowerCase()), `${width} ${mode}: ${canvas}`)
+          if (width >= 768) assert.ok(canvas.includes(toc ? 'lia-toc--visible' : 'lia-toc--hidden'), `${width} ${toc}: ${canvas}`)
+        }
+        for (const hidden of [false, true]) {
+          for (const f of [bare, course(view)]) {
+            if (hidden)
+              await f.evaluate(() =>
+                document.querySelector('.lia-canvas').classList.replace('lia-navigation--visible', 'lia-navigation--hidden'))
+            await f.waitForTimeout(700) // LiaScript's transitions
+          }
+          for (const id of ARROWS) {
+            const state = JSON.stringify({ width, mode, toc, hidden, id })
+            if (!(await bare.evaluate(hit, id)).ok) {
+              console.log('  LiaScript covers it itself:', state)
+              continue
+            }
+            const inside = await course(view).evaluate(hit, id)
+            assert.ok(inside.ok, 'in the frame: ' + state)
+            const top = await view.evaluate(([x, y]) => {
+              const r = document.querySelector('#frame').getBoundingClientRect()
+              return document.elementFromPoint(r.left + x, r.top + y)?.id
+            }, [inside.x, inside.y])
+            assert.strictEqual(top, 'frame', 'over the frame: ' + state)
+            compared++
+          }
+        }
+        await bare.context().close()
+        await view.context().close()
+      }
+  console.log(`  ${compared} of 120 arrows compared`)
+  assert.ok(compared > 60, 'most states must be comparable')
 }
 
 async function main() {

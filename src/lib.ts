@@ -64,27 +64,6 @@ events.onmessage = (event) => {
 };
 </script>`
 
-// small button on a top-level course page that opens it in the device preview
-// (views/device.html); not shown inside that preview's iframe or without a course
-const deviceButtonScript = `<script>
-if (window === window.top && document.location.search) {
-  window.addEventListener('DOMContentLoaded', function () {
-    var b = document.createElement('button')
-    b.title = 'Preview on different devices'
-    b.setAttribute('aria-label', b.title)
-    b.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="14" height="10" rx="1"/><rect x="15" y="9" width="7" height="12" rx="1"/><path d="M5 18h7"/></svg>'
-    b.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:100000;padding:4px;line-height:0;border:1px solid #888;border-radius:4px;background:#fff;color:#333;opacity:.35;cursor:pointer'
-    b.onmouseenter = b.onfocus = function () { b.style.opacity = 1 }
-    b.onmouseleave = b.onblur = function () { b.style.opacity = .35 }
-    b.onclick = function () {
-      window.location.href = '/device' + document.location.search + document.location.hash
-    }
-    // outside <body>, which LiaScript's Elm runtime owns and would clear
-    document.documentElement.appendChild(b)
-  })
-}
-</script>`
-
 var serverPointer: any
 
 init(__dirname)
@@ -150,7 +129,7 @@ export async function start(
   function courseURL(origin: string, file: string): string {
     return testOnline
       ? `https://LiaScript.github.io/course/?${origin}/${file}`
-      : `${origin}/liascript/index.html?${origin}/${file}`
+      : `${origin}/view?${origin}/${file}`
   }
 
   app.set('view engine', 'hbs')
@@ -348,7 +327,7 @@ export async function start(
                 '</head>',
                 `<script type='text/javascript' src='/reload/reload.js'></script>
              <script type='text/javascript' src='https://code.responsivevoice.org/responsivevoice.js?key=${responsiveVoice}'></script>
-             ${gotoScript}${deviceButtonScript}
+             ${gotoScript}
              </head>`,
               ),
             )
@@ -369,7 +348,7 @@ export async function start(
               data.replace(
                 '</head>',
                 `<script type='text/javascript' src='/reload/reload.js'></script>
-                ${gotoScript}${deviceButtonScript}
+                ${gotoScript}
                 </head>`,
               ),
             )
@@ -390,7 +369,7 @@ export async function start(
               data.replace(
                 '</head>',
                 `<script type='text/javascript' src='https://code.responsivevoice.org/responsivevoice.js?key=${responsiveVoice}'></script>
-                ${gotoScript}${deviceButtonScript}
+                ${gotoScript}
                 </head>`,
               ),
             )
@@ -407,7 +386,7 @@ export async function start(
               res.status(500).send('index.html not found or could not be read')
               return
             }
-            res.send(data.replace('</head>', `${gotoScript}${deviceButtonScript}</head>`))
+            res.send(data.replace('</head>', `${gotoScript}</head>`))
           },
         )
       }
