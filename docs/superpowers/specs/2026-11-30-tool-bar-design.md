@@ -2,7 +2,7 @@
 
 Stand: 2026-11-30 · Branches `main` und `mcp` · Status: freigegeben am 2026-11-30
 
-Entwürfe: https://claude.ai/artifact/VcN4jmJ926moaPQRb4ENei (Zeile B, Abweichungen stehen unter „Aussehen“)
+Entwürfe: https://claude.ai/artifact/VcN4jmJ926moaPQRb4ENei (Zeile B, für mcp Reihe D, Abweichungen stehen unter „Aussehen“)
 
 Markierung: **(Vorschlag)** kennzeichnet Punkte, die nicht vom Nutzer kamen. Er hat sie mit dem Konzept freigegeben.
 
@@ -71,7 +71,8 @@ funktionieren: Die Links der Dateiliste und die Umleitung von `.md`-Dateien enth
 Host ersetzt und die Kurs-URL auf `localhost` bleibt. Auf main nehmen deshalb Dateiliste und `.md`-Umleitung den Host
 wie `/start` aus der Anfrage, und in der ausgegebenen Adresse werden beide Hosts ersetzt. Mit `--test` bleiben
 Umleitung und Ausgabe wie heute. Auf mcp bleibt `originOf()` zuständig, auch für `/start`, weil `--share` davon
-abhängt. Dort wird nur die ausgegebene Adresse korrigiert (`home.replace(…)`), ebenfalls nicht mit `--test`.
+abhängt. Ohne `--mcp` nimmt es dort nach `--share` den Host der Anfrage, sonst würden Netzwerkadressen nicht
+funktionieren. Mit `--test` bekommt LiaScript.github.io weiter den eingestellten Host.
 
 **Inhalt der Leiste, von links nach rechts:**
 
@@ -95,6 +96,12 @@ einen Frame am Anfang von `view.html`. Der Link zum Startkurs in der Liste entf�
 und Dateien ist „Devices“ deaktiviert, ohne die Auswahl zu ändern (`setEnabled` in `device.js`). Firefox lässt die
 Adresse seines PDF-Betrachters nicht lesen, deshalb merkt sich die Shell den Klick in der Liste. Nach Vorwärts zu
 einem PDF zeigt die Leiste dort noch den Ordner (bekannte Einschränkung). Mit `--test` bleibt `/home` ohne Leiste.
+
+**Links aus dem Kurs (vom Nutzer am 2026-11-30 freigegeben).** Links auf andere Dateien des Projekts öffnen im Frame,
+Zurück führt zum Kurs. Das gilt nur für einen einfachen Klick auf eine Datei mit Endung. Wie bisher bleiben: Klicks mit
+Strg, Umschalt, Alt oder Meta, `download`, Links mit eigenem Ziel-Frame oder mit `?`, Kurse (`.md`), andere Webseiten
+und Klicks, die der Kurs selbst behandelt. Andere Webseiten öffnen auf main weiter einen neuen Tab. Mit `--mcp` zeigt
+`agent.js` sie schon heute im Frame, außer mit `--proxy off`, und das bleibt so.
 
 **Adresse und Titel.** Die Shell übernimmt Kurs-URL (`?…`), Folie (`#…`) und Titel aus dem Frame in ihre eigene Adresse
 und ihren Titel. LiaScript wechselt die Folien mit `history.pushState`, was kein Ereignis auslöst. Die Shell hängt sich
@@ -154,10 +161,10 @@ Erst nach dem Merge von main in mcp. Das Verhalten der vorhandenen Funktionen bl
 - **Unter 768 px mit `--mcp`:** In der Kurs- und in der Chatansicht steht oben die kurze Leiste mit Haus, Dateiname,
   „Web page“ und „Phone“ (wenn angeboten), ohne „Devices“ und Chat-Knopf. Ein gespeichertes Gerät wird hier nicht
   angewendet. Auch ein schmales Fenster auf dem eigenen Rechner kann so in beiden Ansichten das Teilen starten und
-  beenden. Kurs und Chat wechseln sich hier auf dem ganzen Bildschirm ab. **Offen für den mcp-Plan:** Haus, Pfad und
-  „Web page“ laden den Frame, der in der Chatansicht nicht zu sehen ist. Vorschlag: Sie wechseln zur Kursansicht, und
-  der Chat bleibt über die untere Leiste erreichbar. Die untere Leiste „Course | Chat“ bleibt. Die Höhen von `#course`
-  und `#chat` ziehen beide Leisten ab **(Vorschlag, dafür gibt es noch keinen Entwurf)**.
+  beenden. Kurs und Chat wechseln sich hier auf dem ganzen Bildschirm ab. **Vom Nutzer
+  freigegeben:** Haus, Pfad und eine abgeschickte Webadresse wechseln zur Kursansicht, der Chat bleibt über die untere
+  Leiste erreichbar. Wer nur ein Ausklappfeld öffnet, wechselt die Ansicht nicht. Die untere Leiste „Course | Chat“ bleibt. Die Höhen von `#course`
+  und `#chat` ziehen beide Leisten ab (Entwürfe D5 und D6).
 - **Sprache:** Neue Texte laufen über `tr()` und bekommen eine deutsche Übersetzung. Auf main bleibt die Oberfläche
   englisch.
 - **Auslieferung:** Neue Dateien kommen in die Route für die Dateien der Shell in `src/lib.ts`.
