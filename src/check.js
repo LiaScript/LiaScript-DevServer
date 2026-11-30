@@ -1293,6 +1293,7 @@ async function main() {
   await checkShare()
   await checkShareSwitch()
   await checkReload()
+  await checkFiles()
 
   fs.rmSync(PROJECT, { recursive: true, force: true })
   console.log('ok')
@@ -1576,6 +1577,48 @@ async function checkReload() {
     stream?.destroy()
     p.kill()
   }
+}
+
+// files, the start course and the devices in the chat shell: a tab gets the
+// shell, its frame the file or the bare course
+async function checkFiles() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'liascript-files-'))
+  fs.writeFileSync(path.join(dir, 'README.md'), '# Files\n')
+  fs.writeFileSync(path.join(dir, 'notes.txt'), 'notes')
+  const DOC = { 'Sec-Fetch-Dest': 'document' }
+  const FRAME = { 'Sec-Fetch-Dest': 'iframe' }
+
+  async function withServer(port, input, check) {
+    const p = spawn(process.execPath, [ARGS[0], '--mcp', '-p', port, '-i', input], { cwd: dir, stdio: ['pipe', 'pipe', 'ignore'] })
+    try {
+      for (let i = 0; i < 50 && !(await request('GET', '/', {}, undefined, port).catch(() => null)); i++) await sleep(100)
+      await check((url, headers) => request('GET', url, headers, undefined, port), 'http://localhost:' + port)
+    } finally {
+      p.kill()
+    }
+  }
+
+  await withServer(4770, path.join(dir, 'README.md'), async (get, at) => {
+    const q = `?${at}/README.md`
+    assert.strictEqual((await get('/home/notes.txt', DOC)).headers.location, at + '/liascript/chat.html?/home/notes.txt', 'a file in a tab')
+    const file = await get('/home/notes.txt', FRAME)
+    assert.deepStrictEqual([file.status, file.data], [200, 'notes'], 'a file in the frame')
+    assert.strictEqual((await get('/home/README.md', DOC)).headers.location, at + '/liascript/chat.html' + q, 'a course has its own address')
+    const start = await get('/start', FRAME)
+    assert.strictEqual(start.headers.location, at + '/liascript/index.html' + q, '/start in the frame is the bare course')
+    assert.match(start.headers.vary || '', /Sec-Fetch-Dest/)
+    assert.strictEqual((await get('/start', DOC)).headers.location, at + '/liascript/chat.html' + q, '/start in a tab is the shell')
+    assert.strictEqual((await get('/view-devices' + q, {})).headers.location, at + '/liascript/chat-devices.html' + q, 'the devices')
+    const shell = (await get('/liascript/chat.html', {})).data
+    assert.strictEqual((await get('/liascript/chat-devices.html', {})).data, shell, 'the same shell')
+    for (const f of ['bar.js', 'device.js']) assert.strictEqual((await get('/liascript/' + f, {})).status, 200, f)
+  })
+  await withServer(4780, dir, async (get, at) => {
+    assert.strictEqual((await get('/start', FRAME)).headers.location, at + '/home', 'no first course: the listing in the frame')
+    assert.strictEqual((await get('/start', DOC)).headers.location, at + '/liascript/chat.html?/home', 'and the shell in a tab')
+  })
+  fs.rmSync(dir, { recursive: true, force: true })
+  console.log('files: ok')
 }
 
 main().catch(die)

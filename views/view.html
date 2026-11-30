@@ -12,8 +12,18 @@
     // what belongs into the frame
     const content = () =>
       (isHome(location.search) ? BASE + location.search.slice(1) : PLAYER + location.search) + location.hash
-    // no bar in a frame, so also none in the frame of this page
-    if (window !== window.top) {
+    // no bar in a frame, so also none in the frame of this page. But --share
+    // puts all of it into a frame of the share page: there this page has a
+    // folder, and only a page of this address can read the frame around it.
+    function framed() {
+      if (window === window.top) return false
+      try {
+        return !(BASE && window.frameElement && window.frameElement.id !== 'frame')
+      } catch (e) {
+        return true
+      }
+    }
+    if (framed()) {
       window.stop()
       location.replace(content())
     }

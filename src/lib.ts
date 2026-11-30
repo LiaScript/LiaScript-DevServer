@@ -818,13 +818,20 @@ export async function start(
   // the course of --input, a folder lists its files. With a course the
   // listing showed technical files, and users had to guess which is theirs.
   app.get(['/', '/start'], function (req: express.Request, res: express.Response) {
-    // through --share every address starts with the share page. A folder in
-    // agent mode: the listing in the shell at once, /home becomes it only for
-    // a tab (Sec-Fetch-Dest), the share page loads / in a frame
+    // through --share every address starts with the share page. A folder: the
+    // listing in the shell at once, /home becomes it only for a tab
+    // (Sec-Fetch-Dest), the share page loads / in a frame. The house of the
+    // chat shell loads /start into its frame: there without a second shell.
+    res.vary('Sec-Fetch-Dest')
     const o = originOf(req)
-    res.redirect(
-      project.readme ? courseURL(courseOrigin(req), project.readme) : o + (agent ? player + '?/home' : '/home'),
-    )
+    const inShell = agent && req.path === '/start' && req.headers['sec-fetch-dest'] === 'iframe'
+    if (!project.readme) {
+      res.redirect(o + (inShell || (testOnline && !agent) ? '/home' : player + '?/home'))
+    } else if (inShell && !testOnline) {
+      res.redirect(o + '/liascript/index.html?' + o + '/' + project.readme)
+    } else {
+      res.redirect(courseURL(courseOrigin(req), project.readme))
+    }
   })
 
   app.get('/gotoLine', eventsHandler)
@@ -833,8 +840,8 @@ export async function start(
     const currentPath = project.path + '/' + req.params[0]
 
     const stats = fs.lstatSync(currentPath)
-    // agent mode: a folder or course opened in the tab gets the chat shell,
-    // in the frame of the shell the listing and the bare player
+    // agent mode: what is opened in the tab gets the chat shell, in the frame
+    // of the shell there are the listing, the file and the bare player
     const dest = req.headers['sec-fetch-dest']
 
     // Without --mcp a tab shows listings and files below the bar, the frame of
@@ -846,7 +853,8 @@ export async function start(
       stats.isFile() && req.params[0].toLocaleLowerCase().endsWith('.md')
     if (
       dest === 'document' &&
-      (agent ? stats.isDirectory() : !testOnline && !isCourse)
+      !isCourse &&
+      (agent || !testOnline)
     ) {
       res.redirect(originOf(req) + player + '?' + req.path)
     } else if (stats.isDirectory()) {
@@ -873,6 +881,7 @@ export async function start(
         home: originOf(req) + (agent ? '/home' : '/'),
         // the shell of agent mode has the listing in its frame already
         bar: !agent && !testOnline,
+        at: req.path,
         path: paths,
         file: files
           .map((file: string) => {
@@ -927,7 +936,12 @@ export async function start(
     function (req: express.Request, res: express.Response) {
       const query = req.originalUrl.indexOf('?')
       if (query < 0) res.redirect(originOf(req) + '/start')
-      else if (agent) res.redirect(originOf(req) + player + req.originalUrl.slice(query))
+      else if (agent)
+        res.redirect(
+          originOf(req) +
+            (req.path === '/view-devices' ? '/liascript/chat-devices.html' : player) +
+            req.originalUrl.slice(query),
+        )
       else sendView(res, 'view.html')
     },
   )
@@ -994,12 +1008,13 @@ export async function start(
   // the chat shell: the player in an iframe, the chat on top of it, so that
   // a live reload of the course does not take the chat with it, the pixel
   // robots of the agents and the portraits of the teacher personas; and the
-  // scripts of agentScript
+  // scripts of agentScript. chat-devices.html is the same shell, it comes with
+  // the device preview open.
   if (agent) {
     app.get(
-      '/liascript/:file(chat.html|chat.js|chat.css|avatar.js|teachers.js|activity.js|agent.js|nested.js|phone.js)',
+      '/liascript/:file(chat.html|chat-devices.html|chat.js|chat.css|avatar.js|teachers.js|activity.js|agent.js|nested.js|phone.js)',
       function (req: express.Request, res: express.Response) {
-        res.sendFile(req.params.file, {
+        res.sendFile(req.params.file.replace('-devices', ''), {
           root: path.resolve(path.join(dirname, 'views')),
           // revalidated on every load: a cached chat.js from an older
           // version does not understand the messages of this one

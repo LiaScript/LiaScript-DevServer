@@ -5,9 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LiaScript-DevServer</title>
     {{#if bar}}
-    <script>
-      // the listing in a tab opens below the bar, see views/view.html
-      if (window === window.top) location.replace('/view?' + location.pathname)
+    <script data-root="{{root}}" data-at="{{at}}">
+      // the listing in a tab, or in the frame of the share page (--share),
+      // opens below the bar, see framed() in views/view.html. at: without the
+      // folder of the share page
+      ;(function (data) {
+        var base = new URL(data.root).pathname.replace(/\/$/, '')
+        var framed = window !== window.top
+        try {
+          if (framed) framed = !(base && window.frameElement && window.frameElement.id !== 'frame')
+        } catch (e) {}
+        if (!framed) location.replace(base + '/view?' + data.at)
+      })(document.currentScript.dataset)
     </script>
     {{/if}}
 </head>

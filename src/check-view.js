@@ -142,8 +142,12 @@ sections.server = async () => {
   assert.notStrictEqual(new URL(lan).hostname, 'localhost')
 
   const folder = await serve('.')
-  // with its own address in front, --share needs that
-  assert.strictEqual((await get(folder.origin + '/start')).location, folder.origin + '/home')
+  // in the view at once: through --share nobody tells that it is a tab. With
+  // its own address in front, --share needs that too
+  for (const p of ['/', '/start'])
+    assert.strictEqual((await get(folder.origin + p)).location, folder.origin + '/view?/home')
+  const testFolder = await serve('.', '--test')
+  assert.strictEqual((await get(testFolder.origin + '/start')).location, testFolder.origin + '/home')
   assert.match(folder.log(), new RegExp(`local:\\s+http://localhost:${folder.port}\\n`))
 
   const test = await serve('README.md', '--test')
@@ -706,6 +710,88 @@ sections.links = async () => {
   await at(closed, '?/home/unit-2/a.pdf')
   assert.strictEqual(await closed.textContent('#path .file'), 'a.pdf')
   assert.strictEqual(await closed.title(), 'a.pdf')
+}
+
+// --share without WebRTC: a proxy gives every address its folder, names it in
+// X-Lia-Origin and drops what the browser says about the frame. The page with
+// the server in a frame stands for the share page.
+async function shareProxy(target) {
+  const base = '/share/tab-x'
+  const proxy = http.createServer((req, res) => {
+    if (!req.url.startsWith(base + '/')) {
+      res.setHeader('Content-Type', 'text/html')
+      return res.end(`<iframe src="${base}/" style="width: 1000px; height: 700px"></iframe>`)
+    }
+    const headers = { ...req.headers, 'x-lia-origin': `http://127.0.0.1:${proxy.address().port}${base}` }
+    delete headers['sec-fetch-dest']
+    const out = http.request(
+      { host: '127.0.0.1', port: target.port, method: req.method, path: req.url.slice(base.length), headers },
+      (back) => {
+        res.writeHead(back.statusCode, back.headers)
+        back.pipe(res)
+      },
+    )
+    out.on('error', () => res.destroy())
+    res.on('close', () => out.destroy())
+    req.pipe(out)
+  })
+  await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve))
+  return proxy
+}
+
+sections.share = async () => {
+  for (const input of ['README.md', '.']) {
+    const s = await serve(input)
+    const proxy = await shareProxy(s)
+    try {
+      const p = await newPage()
+      const bars = async () => {
+        const found = []
+        for (const f of p.frames()) {
+          if (await f.evaluate(() => !!document.querySelector('header #path')).catch(() => false)) found.push(f)
+        }
+        return found
+      }
+      // the frame of the only bar, once it shows this name, '' for the project
+      // folder, and its own frame has loaded
+      const bar = async (name) => {
+        for (let i = 0; i < 100; i++) {
+          const found = await bars()
+          const ready = found.length === 1 && (await found[0].evaluate((name) => {
+            const file = document.querySelector('#path .file')
+            const inside = document.querySelector('#frame').contentDocument
+            return !!document.querySelector('#path a') && (file ? file.textContent : '') === name &&
+              inside.URL !== 'about:blank' && inside.readyState === 'complete'
+          }, name).catch(() => false))
+          if (ready) {
+            await p.waitForTimeout(500) // a second one would come now
+            assert.strictEqual((await bars()).length, 1, input + ': one bar')
+            return found[0]
+          }
+          await p.waitForTimeout(100)
+        }
+        throw new Error(`${input}: not one bar with "${name}" in ${p.frames().map((f) => f.url()).join(' ')}`)
+      }
+      const inFolder = async (f) => {
+        const links = await f.$$eval('#path a, #start', (all) => all.map((a) => new URL(a.href).pathname))
+        assert.ok(links.length > 1 && links.every((l) => l.startsWith('/share/tab-x/')), input + ': ' + links)
+      }
+
+      await p.goto(`http://127.0.0.1:${proxy.address().port}/share/`)
+      const first = input === '.' ? '' : 'README.md'
+      await inFolder(await bar(first))
+
+      // a listing that comes without the bar opens below it, the house leads back
+      await p.evaluate(() => (document.querySelector('iframe').src = '/share/tab-x/home/unit-2'))
+      const shell = await bar('unit-2')
+      await inFolder(shell)
+      await shell.click('#start')
+      await inFolder(await bar(first))
+    } finally {
+      proxy.close()
+      proxy.closeAllConnections()
+    }
+  }
 }
 
 // the size of the bar: two lines with names on a wide screen, one line of
