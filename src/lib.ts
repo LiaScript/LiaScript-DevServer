@@ -24,6 +24,12 @@ var watcher: any = null
 
 var clients: any[] = []
 
+// the address the browser used, so that a course opened over the network does
+// not point to the localhost of the other device
+function originOf(req: express.Request): string {
+  return `${req.protocol}://${req.get('host')}`
+}
+
 const gotoScript = `<script>
 if (!window.LIA) {
   window.LIA = {}
@@ -140,6 +146,13 @@ export async function start(
     }
   }
 
+  // where the course file opens, origin is this server as the browser sees it
+  function courseURL(origin: string, file: string): string {
+    return testOnline
+      ? `https://LiaScript.github.io/course/?${origin}/${file}`
+      : `${origin}/liascript/index.html?${origin}/${file}`
+  }
+
   app.set('view engine', 'hbs')
   app.engine(
     'hbs',
@@ -185,6 +198,13 @@ export async function start(
     res.redirect('/home')
   })
 
+  // the course of --input, a folder lists its files
+  app.get('/start', function (req: express.Request, res: express.Response) {
+    res.redirect(
+      project.readme ? courseURL(originOf(req), project.readme) : '/home',
+    )
+  })
+
   app.get('/gotoLine', eventsHandler)
 
   app.get('/home*', function (req: express.Request, res: express.Response) {
@@ -211,12 +231,13 @@ export async function start(
 
       res.render('main', {
         layout: 'index',
+        start: !!project.readme && !testOnline,
         path: paths,
         file: files
           .map((file: string) => {
             return {
               name: file,
-              href: `http://${hostname}:${port}/home${req.params[0]}/${file}`,
+              href: `${originOf(req)}/home${req.params[0]}/${file}`,
               isDirectory: fs.lstatSync(currentPath + '/' + file).isDirectory(),
             }
           })
@@ -256,7 +277,7 @@ export async function start(
           )
         } else {
           res.redirect(
-            `/liascript/index.html?http://${hostname}:${port}/${req.params[0]}`,
+            courseURL(originOf(req), req.params[0].replace(/^\/+/, '')),
           )
         }
       } else {
@@ -423,27 +444,14 @@ export async function start(
     },
   )
 
-  let localURL = 'http://' + hostname + ':' + port
-
-  if (project.path && project.readme) {
-    localURL +=
-      '/liascript/index.html?http://' +
-      hostname +
-      ':' +
-      port +
-      '/' +
-      project.readme
+  // built for each host: replacing it in the finished address missed the one
+  // in the address of the course
+  function startURL(host: string): string {
+    const origin = `http://${host}:${port}`
+    return project.readme ? courseURL(origin, project.readme) : origin
   }
 
-  if (testOnline && project.readme) {
-    localURL =
-      'https://LiaScript.github.io/course/?http://' +
-      hostname +
-      ':' +
-      port +
-      '/' +
-      project.readme
-  }
+  const localURL = startURL(hostname)
 
   const server = app.listen(port)
 
@@ -457,9 +465,7 @@ export async function start(
 
   console.log('📡 starting server')
   console.log(`   - local:           ${localURL}`)
-  console.log(
-    `   - on your network: ${localURL.replace(hostname, ip.address())}`,
-  )
+  console.log(`   - on your network: ${startURL(ip.address())}`)
 
   serverPointer = server
 }
