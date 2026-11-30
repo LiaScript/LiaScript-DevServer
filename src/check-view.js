@@ -142,7 +142,7 @@ sections.server = async () => {
   assert.notStrictEqual(new URL(lan).hostname, 'localhost')
 
   const folder = await serve('.')
-  // in the view at once: through --share nobody tells that it is a tab. With
+  // in the view at once: the share page loads it in a frame, no tab. With
   // its own address in front, --share needs that too
   for (const p of ['/', '/start'])
     assert.strictEqual((await get(folder.origin + p)).location, folder.origin + '/view?/home')
@@ -175,6 +175,9 @@ sections.server = async () => {
     for (const headers of [{ 'Sec-Fetch-Dest': 'iframe' }, {}])
       assert.strictEqual((await get(file.origin + p, headers)).status, 200, p)
   }
+  // with the query of the address
+  assert.ok((await get(file.origin + '/home/pics/dot.png?x=1&y=%20', tab)).location.endsWith('/view?/home/pics/dot.png?x=1&y=%20'))
+
   // a link to a file is the file, as without /home, one to a folder stays
   // closed, and what does not exist is not found
   fs.symlinkSync('sheet.pdf', path.join(PROJECT, 'pics/linked.pdf'))
@@ -656,12 +659,59 @@ sections.files = async () => {
   await closed.waitForFunction(() => location.search === '?/home/pics/sheet.pdf', null, { timeout: 5000 })
   assert.strictEqual((await closed.textContent('#path .file')).trim(), 'sheet.pdf')
   assert.strictEqual(await closed.title(), 'sheet.pdf')
+
+  // a click that opens a tab or a download is not the file of the frame:
+  // after Forward to the PDF the bar still shows the folder
+  write('pics/data.zip', Buffer.from([80, 75, 0, 0]))
+  for (const other of [
+    async () => {
+      const [tab] = await Promise.all([
+        closed.context().waitForEvent('page'),
+        course(closed).click('a:has-text("dot.png")', { modifiers: ['Control'] }),
+      ])
+      await tab.close()
+    },
+    () => Promise.all([closed.waitForEvent('download'), course(closed).click('a:has-text("data.zip")')]),
+  ]) {
+    const inFrame = () => closed.frames().find((f) => f.name() === 'frame')
+    await closed.goto(s.origin + '/home/pics')
+    await inFrame().waitForSelector('a:has-text("sheet.pdf")')
+    await course(closed).click('a:has-text("sheet.pdf")')
+    await closed.waitForFunction(() => location.search === '?/home/pics/sheet.pdf', null, { timeout: 5000 })
+    await closed.goBack()
+    await closed.waitForFunction(() => location.search === '?/home/pics', null, { timeout: 5000 })
+    await inFrame().waitForSelector('a:has-text("data.zip")')
+    await other()
+    // goForward() waits for a change of the shell, there is none
+    await closed.evaluate(() => history.forward())
+    await closed.waitForFunction(() => {
+      try { return !document.querySelector('#frame').contentWindow.location.href } catch (e) { return true }
+    }, null, { timeout: 5000 })
+    await closed.waitForTimeout(500)
+    assert.strictEqual(new URL(closed.url()).search, '?/home/pics')
+  }
+
+  // query and hash of a file, also after F5
+  write('pics/page.html', '<!doctype html><title>Page</title><p id="part">Part</p>')
+  const page = await newPage()
+  await page.goto(s.origin + '/home/pics/page.html?x=1#part')
+  for (let i = 0; i < 2; i++) {
+    await page.waitForFunction(() => document.querySelector('#frame').contentDocument.title === 'Page')
+    assert.strictEqual(page.url(), s.origin + '/view?/home/pics/page.html?x=1#part')
+    assert.strictEqual(await course(page).evaluate(() => location.search + location.hash), '?x=1#part')
+    assert.strictEqual((await page.textContent('#path .file')).trim(), 'page.html')
+    assert.strictEqual(await page.$eval('#path .folder', (a) => a.pathname), '/home/pics')
+    await page.reload()
+  }
+  await page.goto(s.origin + '/home?x=1')
+  await page.waitForFunction(() => location.search === '?/home?x=1' && !document.querySelector('#path .file'))
+  assert.strictEqual(await page.isDisabled('#devices'), true)
 }
 
 // links of a course to files of the project open below the bar
 sections.links = async () => {
   for (const name of ['a.pdf', 'b c.pdf']) write('unit-2/' + name, fs.readFileSync(path.join(PROJECT, 'pics/sheet.pdf')))
-  write('unit-2/links.md', '# Links\n\n[pdf](a.pdf) [space](b%20c.pdf) [course](respiration.md) [app](app/index.html) [web](https://example.org/x.pdf)\n')
+  write('unit-2/links.md', '# Links\n\n[pdf](a.pdf) [space](b%20c.pdf) [deep](a.pdf#page=2) [course](respiration.md) [app](app/index.html) [web](https://example.org/x.pdf)\n')
   write('unit-2/app/index.html', `<!doctype html><link rel="stylesheet" href="style.css"><p>App</p>
     <script type="module" src="main.mjs"></script>`)
   write('unit-2/app/style.css', 'p { color: rgb(1, 2, 3) }')
@@ -742,12 +792,21 @@ sections.links = async () => {
   await at(closed, '?/home/unit-2/a.pdf')
   assert.strictEqual(await closed.textContent('#path .file'), 'a.pdf')
   assert.strictEqual(await closed.title(), 'a.pdf')
+
+  // the place in the file, and after F5 its name as well
+  await closed.goto(url)
+  await closed.frameLocator('#frame').locator('a[href$="#page=2"]').click()
+  await at(closed, '?/home/unit-2/a.pdf')
+  assert.strictEqual(new URL(closed.url()).hash, '#page=2')
+  await closed.reload()
+  await closed.waitForFunction(() => document.title === 'a.pdf', null, { timeout: 5000 })
+  assert.strictEqual(new URL(closed.url()).search + new URL(closed.url()).hash, '?/home/unit-2/a.pdf#page=2')
 }
 
 // --share without WebRTC: a proxy gives every address its folder, names it in
-// X-Lia-Origin and drops what the browser says about the frame. The page with
-// the server in a frame stands for the share page.
-async function shareProxy(target) {
+// X-Lia-Origin and, without dest, drops what the browser says about the frame,
+// like an older share page. The page with the server in a frame stands for it.
+async function shareProxy(target, dest) {
   const base = '/share/tab-x'
   const proxy = http.createServer((req, res) => {
     if (!req.url.startsWith(base + '/')) {
@@ -755,7 +814,7 @@ async function shareProxy(target) {
       return res.end(`<iframe src="${base}/" style="width: 1000px; height: 700px"></iframe>`)
     }
     const headers = { ...req.headers, 'x-lia-origin': `http://127.0.0.1:${proxy.address().port}${base}` }
-    delete headers['sec-fetch-dest']
+    if (!dest) delete headers['sec-fetch-dest']
     const out = http.request(
       { host: '127.0.0.1', port: target.port, method: req.method, path: req.url.slice(base.length), headers },
       (back) => {
@@ -772,9 +831,9 @@ async function shareProxy(target) {
 }
 
 sections.share = async () => {
-  for (const input of ['README.md', '.']) {
+  for (const [input, dest] of [['README.md', true], ['README.md', false], ['.', true], ['.', false]]) {
     const s = await serve(input)
-    const proxy = await shareProxy(s)
+    const proxy = await shareProxy(s, dest)
     try {
       const p = await newPage()
       const bars = async () => {

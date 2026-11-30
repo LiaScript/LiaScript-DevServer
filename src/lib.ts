@@ -842,8 +842,8 @@ export async function start(
   app.get(['/', '/start'], function (req: express.Request, res: express.Response) {
     // through --share every address starts with the share page. A folder: the
     // listing in the shell at once, /home becomes it only for a tab
-    // (Sec-Fetch-Dest), the share page loads / in a frame. The house of the
-    // chat shell loads /start into its frame: there without a second shell.
+    // (Sec-Fetch-Dest), the share page loads / in a frame. /start in the frame
+    // of the chat shell, e.g. from a link, comes without a second shell.
     res.vary('Sec-Fetch-Dest')
     const o = originOf(req)
     const inShell = agent && req.path === '/start' && req.headers['sec-fetch-dest'] === 'iframe'
@@ -883,7 +883,7 @@ export async function start(
       !isCourse &&
       (agent || !testOnline)
     ) {
-      res.redirect(originOf(req) + player + '?' + req.path)
+      res.redirect(originOf(req) + player + '?' + req.originalUrl)
     } else if (stats.isDirectory()) {
       const files = fs.readdirSync(currentPath).filter((e: string) => {
         return e[0] !== '.'
@@ -908,7 +908,7 @@ export async function start(
         home: originOf(req) + (agent ? '/home' : '/'),
         // the shell of agent mode has the listing in its frame already
         bar: !agent && !testOnline,
-        at: req.path,
+        at: req.originalUrl,
         path: paths,
         file: files
           .map((file: string) => {

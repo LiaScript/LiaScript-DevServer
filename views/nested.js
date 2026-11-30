@@ -9,11 +9,13 @@
   window.stop()
   var where = window.location
   var base = where.pathname.slice(0, where.pathname.lastIndexOf('/liascript/'))
-  var web = /[?&]web=([^&]*)/.exec(where.search)
+  // a file may have a query with web= of its own
+  var home = /^\?\/home([/?]|$)/.test(where.search)
+  var web = !home && /[?&]web=([^&]*)/.exec(where.search)
   where.replace(
     (web
       ? base + '/web?url=' + web[1]
-      : /^\?\/home/.test(where.search)
+      : home
         ? base + where.search.slice(1)
         : 'index.html' + where.search) + where.hash,
   )

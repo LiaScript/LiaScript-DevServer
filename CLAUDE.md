@@ -93,7 +93,9 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
     bare course. `views/bar.js` (`window.Bar`) is shared by both shells: `parse`/`render` for the path, `searchOf`
     for what follows `?` in the shell, and `projectLink`: a plain click on a link of the course to a file of the
     project opens it in the frame (bubble phase, the course and `agent.js` come first). Firefox hides the address of
-    its PDF viewer, so both shells remember the click (`rememberClick`). In the frame of the share page
+    its PDF viewer, so `Bar.clicks()` remembers for both shells which file a click opens, until the frame leaves its
+    page a second time (a download has no `load`). To test this viewer, Playwright's Firefox needs the preference
+    `pdfjs.disabled: false`, else it downloads a PDF. In the frame of the share page
     `view.html` shows its bar too (`framed()`: it has a folder, `BASE`, and can read a `frameElement` other than
     `#frame`), the script of `views/layouts/index.hbs` does the same for a listing.
   - Optional live reload (`--live`): uses `chokidar` to watch the target folder (also the folder of a single input
@@ -282,8 +284,9 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
   `X-Lia-Origin` in front of every address it hands out (redirects, the listing), the scripts compute the same
   prefix (`BASE` in `chat.js`, `base__` in `gotoScript`, used by `agent.js`) and the service worker strips it.
   Live reload: the `reload` WebSocket does not pass, so `reloadNow()` also writes `{reload: true}` to every stream
-  of a remote client (`response.remote`), and its player gets no `reload.js`. A browser sends no `Sec-Fetch-Dest`
-  through the tunnel: `views/nested.js` (first script of the shell's `<head>`) stops a shell in the frame
+  of a remote client (`response.remote`), and its player gets no `reload.js`. The service worker
+  passes `request.destination` on as `Sec-Fetch-Dest`, but do not rely on it (plain HTTP in the LAN has none, an older
+  share page may not send it): `views/nested.js` (first script of the shell's `<head>`) stops a shell in the frame
   `#course` and loads the bare player, the listing or `/web` instead. Web pages only with `--proxy read` and a
   second origin of the page (`--share-web`, default the other one of `localhost`/`127.0.0.1`, none for
   liascript.github.io): `/web` is 404 and the replay says `{proxy: 'off'}` otherwise; `--proxy full` and the

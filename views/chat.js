@@ -12,7 +12,8 @@ var say = document.getElementById('say')
 
 // ?/home/… is the file listing of the project, ?web=<url> a web page, else
 // ?<url> the course
-var web = new URLSearchParams(location.search).get('web') || ''
+// a file may have a query with web= of its own
+var web = Bar.isHome(location.search) ? '' : new URLSearchParams(location.search).get('web') || ''
 if (web) {
   whenExtension(function () {
     course.src = webPage(web)
@@ -261,7 +262,10 @@ function showHome() {
   try {
     away = away && !(isPlayer() && new URL(course.contentWindow.location.search.slice(1)).pathname == BASE + '/' + encodeURI(homeCourse))
   } catch (e) {}
+  // off, it would lose the keys: they go on in the course it opened
+  var keys = !away && document.activeElement == homeButton
   homeButton.disabled = !away
+  if (keys) course.focus()
 }
 course.addEventListener('load', showHome)
 homeButton.addEventListener('click', function () {
@@ -296,52 +300,59 @@ pathBar.addEventListener('click', function (e) {
   if (e.target.closest('a') && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) showCourse()
 })
 
-// Firefox shows a PDF in a viewer that nobody may read, so the click on the
-// link tells which one it is, after F5 the address
-var clicked = Bar.isHome(location.search) ? location.search : ''
-function rememberClick(e) {
-  var link = e.target.closest && e.target.closest('a[href]')
-  var search = link ? Bar.searchOf(link, BASE) : ''
-  clicked = Bar.isHome(search) ? search : ''
-}
-
-// A link of the course to a file of the project opens in the frame instead of
-// a new tab. Not in the capture phase: the course and agent.js come first.
-function openFile(e) {
-  var url = Bar.projectLink(e, BASE)
-  if (!url) return
-  e.preventDefault()
-  clicked = Bar.searchOf(new URL(url, location.origin), BASE)
-  course.contentWindow.location.assign(url)
-}
-
 // Listings and files do not report like the player: no course is open, and F5
-// comes back to them.
-course.addEventListener('load', function () {
-  var search = ''
-  var title = ''
+// comes back to them. Links of a course to files open in the frame (bar.js).
+var clicks = Bar.clicks(course, BASE)
+
+function showFile(search, hash, title) {
+  if (!Bar.isHome(search)) return
+  history.replaceState(null, '', location.pathname + search + hash)
+  // an image, a text or a PDF has no title
+  document.title = title || Bar.parse(search, BASE).file
+  var where = search.slice(1).split('?')[0]
   try {
-    var win = course.contentWindow
-    search = Bar.searchOf(win.location, BASE)
-    title = course.contentDocument.title
+    where = decodeURIComponent(where)
+  } catch (e) {}
+  post({ type: 'state', context: { file: '', title: where } }).catch(function () {})
+}
+
+// false if the frame cannot be read
+function readFile() {
+  try {
+    var at = course.contentWindow.location
+    var title = course.contentDocument.title
     // this origin again, no web page
     web = ''
-    win.addEventListener('click', rememberClick, true)
-    win.addEventListener('click', openFile)
+    showFile(Bar.searchOf(at, BASE), at.hash, title)
+    return true
   } catch (e) {
-    search = clicked
-    if (search) web = ''
+    return false
   }
-  clicked = ''
-  if (Bar.isHome(search)) {
-    history.replaceState(null, '', location.pathname + search)
-    // an image, a text or a PDF has no title
-    document.title = title || Bar.parse(search, BASE).file
-    var where = search.slice(1)
-    try {
-      where = decodeURIComponent(where)
-    } catch (e) {}
-    post({ type: 'state', context: { file: '', title: where } }).catch(function () {})
+}
+
+// the keys of the shell and of the frame: the browser would print this page
+// with only the part of the course that the frame shows
+function printCourse(e) {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() != 'p') return
+  try {
+    // fails for another origin, then the browser prints as usual
+    var print = course.contentWindow.print
+    e.preventDefault()
+    print.call(course.contentWindow)
+  } catch (err) {}
+}
+addEventListener('keydown', printCourse, true)
+
+course.addEventListener('load', function () {
+  var file = clicks.take()
+  if (readFile()) {
+    var win = course.contentWindow
+    clicks.watch(win)
+    win.addEventListener('hashchange', readFile)
+    win.addEventListener('keydown', printCourse, true)
+  } else if (file) {
+    web = ''
+    showFile(file.search, file.hash, '')
   }
   showPath()
 })
@@ -388,11 +399,17 @@ function closePopover(el) {
 
 document.addEventListener('keydown', function (e) {
   if (e.key != 'Escape') return
-  popovers.forEach(function (p) {
-    if (p.panel.hidden) return
-    openPopover(null)
-    p.button.focus()
+  var open = popovers.filter(function (p) {
+    return !p.panel.hidden
+  })[0]
+  if (!open) return
+  // back to its button, unless the keys are somewhere else, e.g. in the chat
+  var now = document.activeElement
+  var here = now == document.body || popovers.some(function (p) {
+    return p.panel.contains(now) || p.button == now
   })
+  openPopover(null)
+  if (here) open.button.focus()
 })
 
 // the address field: any web page, read together with the chat

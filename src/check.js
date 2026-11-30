@@ -146,8 +146,28 @@ function checkVersion() {
   assert.strictEqual(run('-e', `console.log(require(${lib}).version); process.exit()`), version + '\n')
 }
 
+// the browser extension knows the shell under both of its addresses
+function checkExtension() {
+  const read = (file) => fs.readFileSync(path.join(ROOT, 'extension', file), 'utf8')
+  const listen = { addListener() {} }
+  const background = vm.createContext({ URL, chrome: { runtime: { onMessage: listen }, tabs: { onUpdated: listen, onRemoved: listen }, declarativeNetRequest: {} } })
+  vm.runInContext(read('background.js'), background)
+  for (const [page, known] of [['chat.html', true], ['chat-devices.html', true], ['index.html', false]]) {
+    const at = 'http://localhost:3000'
+    assert.strictEqual(background.shell(at + '/liascript/' + page), known ? at : '', page)
+    const dataset = {}
+    vm.runInNewContext(read('shell.js'), {
+      location: { pathname: '/liascript/' + page },
+      document: { documentElement: { dataset } },
+      chrome: { runtime: { sendMessage() {} } },
+    })
+    assert.strictEqual(dataset.liaExtension, known ? 'pending' : undefined, page)
+  }
+}
+
 async function main() {
   checkVersion()
+  checkExtension()
 
   // --- handshake
   let msg = await rpc('initialize', { protocolVersion: '2026-07-28', capabilities: {} })

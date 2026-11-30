@@ -15,7 +15,7 @@
         try {
           if (framed) framed = !(base && window.frameElement && window.frameElement.id !== 'frame')
         } catch (e) {}
-        if (!framed) location.replace(base + '/view?' + data.at)
+        if (!framed) location.replace(base + '/view?' + data.at + location.hash)
       })(document.currentScript.dataset)
     </script>
     {{/if}}

@@ -25,7 +25,7 @@ function write(file, text) {
 }
 write('README.md', '<!--\nauthor: Test\nlanguage: en\n-->\n\n# Start\n\nOne\n\n## Two\n\nTwo\n\n## Three\n\nThree\n')
 write('unit-2/respiration.md', '# Respiration\n\nOne\n\n## In the cell\n\nTwo\n')
-write('unit-2/links.md', '# Links\n\n[pdf](a.pdf) [linked](linked.pdf) [app](app/index.html) [course](respiration.md)\n')
+write('unit-2/links.md', '# Links\n\n[pdf](a.pdf) [deep](a.pdf#page=2) [linked](linked.pdf) [app](app/index.html) [course](respiration.md)\n')
 write('unit-2/app/index.html', `<!doctype html><link rel="stylesheet" href="style.css"><p>App</p>
   <script type="module" src="main.mjs"></script>`)
 write('unit-2/app/style.css', 'p { color: rgb(1, 2, 3) }')
@@ -33,6 +33,8 @@ write('unit-2/app/main.mjs', `window.notes = await (await fetch('notes.md')).tex
 write('unit-2/app/notes.md', '# Notes')
 fs.symlinkSync('a.pdf', path.join(PROJECT, 'unit-2/linked.pdf'))
 write('unit-2/notes.txt', 'notes')
+write('unit-2/data.zip', Buffer.from([80, 75, 0, 0]))
+write('unit-2/page.html', '<!doctype html><title>Page</title><a href="#part">go</a><p id="part">Part</p>')
 write('unit-2/dot.png', Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
 write('unit-2/a.pdf', `%PDF-1.4
@@ -402,6 +404,81 @@ sections.files = async () => {
   await at(closed, '?/home/unit-2/a.pdf', 'Project folder/unit-2/a.pdf')
   await report
   assert.strictEqual(await closed.title(), 'a.pdf')
+  // the place in it
+  await closed.goto(`${s.origin}/liascript/chat.html${links}`)
+  await closed.frameLocator('#course').locator('a[href$="#page=2"]').click()
+  await at(closed, '?/home/unit-2/a.pdf', 'Project folder/unit-2/a.pdf')
+  assert.strictEqual(new URL(closed.url()).hash, '#page=2')
+
+  // a click that opens a tab or a download is not the file of the frame, also
+  // not for the agent
+  const wrong = []
+  closed.on('request', (r) => {
+    if (r.url().endsWith('/agent') && /dot\.png|data\.zip/.test(r.postData() || '')) wrong.push(r.postData())
+  })
+  for (const other of [
+    async () => {
+      const [tab] = await Promise.all([
+        closed.context().waitForEvent('page'),
+        closed.frameLocator('#course').locator('a:has-text("dot.png")').click({ modifiers: ['Control'] }),
+      ])
+      await tab.close()
+    },
+    () => Promise.all([closed.waitForEvent('download'), closed.frameLocator('#course').locator('a:has-text("data.zip")').click()]),
+  ]) {
+    await closed.goto(`${s.origin}/liascript/chat.html?/home/unit-2`)
+    await at(closed, '?/home/unit-2', 'Project folder/unit-2')
+    await closed.frameLocator('#course').locator('a:has-text("data.zip")').waitFor()
+    await other()
+    // the shell loads a page that cannot be read
+    await closed.evaluate(() => (document.querySelector('#course').src = '/home/unit-2/a.pdf'))
+    await closed.waitForFunction(() => {
+      try { return !document.querySelector('#course').contentWindow.location.href } catch (e) { return true }
+    }, null, { timeout: 5000 })
+    await closed.waitForTimeout(500)
+    await at(closed, '?/home/unit-2', 'Project folder/unit-2')
+  }
+  assert.deepStrictEqual(wrong, [])
+
+  // query and hash of a file, also after F5, and a query is no web page
+  const file = '/home/unit-2/page.html?x=1&web=https://example.org/'
+  const page = await newPage()
+  const loaded = () => page.waitForFunction(() => document.querySelector('#course').contentDocument?.title === 'Page', null, { timeout: 5000 })
+  await page.goto(s.origin + file + '#part')
+  for (let i = 0; i < 2; i++) {
+    await at(page, '?' + file, 'Project folder/unit-2/page.html')
+    await loaded()
+    assert.strictEqual(new URL(page.url()).hash, '#part')
+    assert.strictEqual(await (await course(page)).evaluate(() => location.search + location.hash), '?x=1&web=https://example.org/#part')
+    await page.reload()
+  }
+  // another place in the page that is open
+  await page.goto(s.origin + '/home/unit-2/page.html')
+  await at(page, '?/home/unit-2/page.html', 'Project folder/unit-2/page.html')
+  await loaded()
+  await (await course(page)).click('a')
+  await page.waitForFunction(() => location.hash === '#part', null, { timeout: 5000 })
+
+  // Ctrl+P prints the course, from the shell and from the frame
+  const print = await openShell(`${s.origin}/liascript/chat.html${links}`)
+  for (const where of ['shell', 'frame']) {
+    await (await course(print)).evaluate(() => {
+      window.printed = 0
+      window.print = () => window.printed++
+    })
+    await print.evaluate(() => (window.print = () => (window.shellPrinted = true)))
+    if (where === 'shell') await print.focus('#browse')
+    else await (await course(print)).evaluate(() => (window.focus(), document.body.focus()))
+    await print.keyboard.press('Control+p')
+    assert.strictEqual(await (await course(print)).evaluate(() => window.printed), 1, where)
+    assert.strictEqual(await print.evaluate(() => window.shellPrinted), undefined, where)
+  }
+
+  // the house with the keyboard: it is off then, the keys go on in the course
+  await print.focus('#home')
+  await print.keyboard.press('Enter')
+  await print.waitForFunction(() => document.querySelector('#home').disabled)
+  assert.strictEqual(await print.evaluate(() => document.activeElement.id), 'course')
 
   // a web page: its host
   await p.evaluate(() => window.dispatchEvent(new MessageEvent('message', {
@@ -460,6 +537,17 @@ sections.popovers = async () => {
     assert.strictEqual(await p.evaluate(() => document.activeElement.id), 'browse')
     assert.deepStrictEqual(await expanded(), ['false', 'false'])
 
+    // Escape elsewhere closes it too, but the keys stay there
+    if (width === 1280) {
+      await p.click('#chat-button')
+      await p.click('#browse')
+      await p.focus('#say textarea')
+      await p.keyboard.press('Escape')
+      assert.strictEqual(await p.isVisible('#address'), false)
+      assert.strictEqual(await p.evaluate(() => document.activeElement.name), 'text')
+      await p.click('#chat-button')
+    }
+
     // the server opens it, e.g. for the tool share; an error as well
     await p.click('#browse')
     await p.evaluate(() => showShare({ on: true, link: 'https://example.org/share', qr: '', show: true }))
@@ -496,8 +584,13 @@ sections.popovers = async () => {
   await p.waitForSelector('#browse', { state: 'hidden' })
 }
 
-// through --share, see check-view.js: one bar, and all links in its folder
+// through --share, see check-view.js: one bar, and all links in its folder,
+// with and without Sec-Fetch-Dest
 sections.share = async () => {
+  for (const dest of [true, false]) await share(dest)
+}
+
+async function share(dest) {
   const s = await serve('README.md')
   const base = '/share/tab-x'
   const proxy = http.createServer((req, res) => {
@@ -511,7 +604,7 @@ sections.share = async () => {
       origin: `http://127.0.0.1:${s.port}`,
       'x-lia-origin': `http://127.0.0.1:${proxy.address().port}${base}`,
     }
-    delete headers['sec-fetch-dest']
+    if (!dest) delete headers['sec-fetch-dest']
     const out = http.request({ host: '127.0.0.1', port: s.port, method: req.method, path: req.url.slice(base.length), headers }, (back) => {
       res.writeHead(back.statusCode, back.headers)
       back.pipe(res)

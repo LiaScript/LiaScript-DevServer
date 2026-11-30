@@ -94,7 +94,8 @@ und andere Clients bekommen Liste oder Datei ohne Leiste. Über HTTP im Netzwerk
 Skript in der Liste um, eine direkt geöffnete Datei bleibt ohne Leiste. Shell in der Shell verhindert die Prüfung auf
 einen Frame am Anfang von `view.html`. Der Link zum Startkurs in der Liste entfällt, das Haus ist immer da. Bei Listen
 und Dateien ist „Devices“ deaktiviert, ohne die Auswahl zu ändern (`setEnabled` in `device.js`). Firefox lässt die
-Adresse seines PDF-Betrachters nicht lesen, deshalb merkt sich die Shell den Klick in der Liste. Nach Vorwärts zu
+Adresse seines PDF-Betrachters nicht lesen, deshalb merkt sich die Shell den Klick, aber nicht bei neuen Tabs und
+Downloads. `?…` und `#…` einer Datei bleiben in der Adresse. Nach Vorwärts zu
 einem PDF zeigt die Leiste dort noch den Ordner (bekannte Einschränkung). Mit `--test` bleibt `/home` ohne Leiste.
 
 **Links aus dem Kurs (vom Nutzer am 2026-11-30 freigegeben).** Links auf andere Dateien des Projekts öffnen im Frame,
@@ -138,7 +139,8 @@ Erst nach dem Merge von main in mcp. Das Verhalten der vorhandenen Funktionen bl
 - **`--share`:** Alle Pfade beider Shells funktionieren auch mit `BASE`, denn `--share` gibt es mit und ohne `--mcp`.
   Die Share-Seite zeigt den Server in einem Frame. Ohne `--mcp` erscheint die Leiste dort trotzdem, wenn die Adresse
   einen Ordner hat (`BASE`) und der Frame darum lesbar ist und nicht der von `view.html` selbst. Ein Ordner als Start
-  führt direkt in die Shell, weil der Browser durch den Tunnel kein `Sec-Fetch-Dest` sendet.
+  führt direkt in die Shell, denn die Share-Seite lädt `/` in einem Frame, nicht in einem Tab. Beides funktioniert mit
+  und ohne `Sec-Fetch-Dest`.
 - **Immer sichtbar (Wunsch des Nutzers vom 2026-11-30):** Die Leiste bleibt in jeder Ansicht stehen, auch bei offenem
   Chat und auf schmalen Bildschirmen in der Chatansicht. Wer die Leiste benutzt, schließt damit nicht den Chat. Nur
   der Chat-Knopf öffnet und schließt ihn. Mit `--mcp` ist so auch der Agent bei Dateilisten, Bildern und PDFs immer zu

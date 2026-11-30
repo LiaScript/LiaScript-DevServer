@@ -1,10 +1,11 @@
 // What the bar of a shell shows and which links stay below it. base is the
-// folder of the shell, every address starts with it. Only render() touches the
-// page.
+// folder of the shell, every address starts with it. Only render() and clicks()
+// touch the page.
 window.Bar = (function () {
-  // ?/home/… is a listing or a file of the project, else ?<url> a course
+  // ?/home/… is a listing or a file of the project, which may have a query of
+  // its own, else ?<url> a course
   function isHome(search) {
-    return /^\?\/home(\/|$)/.test(search)
+    return /^\?\/home([/?]|$)/.test(search)
   }
 
   // the part of an address in the frame that follows ? in the shell, '' for
@@ -13,7 +14,9 @@ window.Bar = (function () {
     const path = at.pathname || ''
     if (path === base + '/liascript/index.html') return at.search
     const search = '?' + path.slice(base.length)
-    return at.origin === location.origin && path.startsWith(base + '/') && isHome(search) ? search : ''
+    return at.origin === location.origin && path.startsWith(base + '/') && isHome(search)
+      ? search + (at.search || '')
+      : ''
   }
 
   function decode(part) {
@@ -27,7 +30,7 @@ window.Bar = (function () {
     const at = { folders: [], file: '', folder: base + '/home', narrow: '' }
     try {
       const url = isHome(search)
-        ? new URL(base + search.slice('?/home'.length) + '/', location.origin)
+        ? new URL(base + search.slice('?/home'.length).split('?')[0] + '/', location.origin)
         : new URL(search.slice(1))
       if (url.origin === location.origin && url.pathname.startsWith(base + '/')) {
         // older addresses contain //
@@ -68,6 +71,14 @@ window.Bar = (function () {
     nav.append(make('a', 'folder', at.narrow || root, at.folder))
   }
 
+  // the link of a click that neither opens a tab nor saves a file
+  function plainLink(event) {
+    if (event.defaultPrevented || event.button) return null
+    if (event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return null
+    const link = event.target.closest && event.target.closest('a[href]')
+    return link && !link.hasAttribute('download') ? link : null
+  }
+
   // the routes of the server, no folders of the project
   const ROUTES = ['liascript', 'home', 'view', 'view-devices', 'start', 'device', 'web', 'reload', 'git', 'agent', 'gotoLine']
 
@@ -77,10 +88,8 @@ window.Bar = (function () {
   // are courses too, and HTML pages: their own files would come from /home as
   // well, which shows text and courses instead of the files as they are
   function projectLink(event, base) {
-    if (event.defaultPrevented || event.button) return ''
-    if (event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return ''
-    const link = event.target.closest && event.target.closest('a[href]')
-    if (!link || link.origin !== location.origin || link.search || link.hasAttribute('download')) return ''
+    const link = plainLink(event)
+    if (!link || link.origin !== location.origin || link.search) return ''
     // another frame of the course, or the whole tab
     if (!['', '_blank', '_self'].includes(link.target)) return ''
     if (!link.pathname.startsWith(base + '/')) return ''
@@ -90,5 +99,55 @@ window.Bar = (function () {
     return base + '/home/' + parts.join('/') + link.hash
   }
 
-  return { isHome, searchOf, parse, render, projectLink }
+  // Which file opens in the frame. Firefox shows a PDF in a viewer that nobody
+  // may read, so only the click on its link tells, and after F5 the address of
+  // the shell. watch() every window of the frame, it also opens the links of a
+  // course to files there. take() after a load: {search, hash} or null.
+  function clicks(frame, base) {
+    let file = isHome(location.search) ? { search: location.search, hash: location.hash } : null
+    // when the click was, until the frame leaves its page for it
+    let clicked = 0
+
+    function remember(at) {
+      const search = searchOf(at, base)
+      file = isHome(search) ? { search, hash: at.hash || '' } : null
+      clicked = Date.now()
+    }
+
+    function onClick(event) {
+      const link = plainLink(event)
+      if (link && ['', '_self'].includes(link.target)) remember(link)
+    }
+
+    // Not in the capture phase: the course comes first
+    function onLink(event) {
+      const url = projectLink(event, base)
+      if (!url) return
+      event.preventDefault()
+      remember(new URL(url, location.origin))
+      frame.contentWindow.location.assign(url)
+    }
+
+    // A download ends without a load. So only the first time that the frame
+    // leaves its page, right after the click, belongs to it.
+    function onLeave() {
+      if (Date.now() - clicked > 1000) file = null
+      clicked = 0
+    }
+
+    return {
+      watch(win) {
+        win.addEventListener('click', onClick, true)
+        win.addEventListener('click', onLink)
+        win.addEventListener('beforeunload', onLeave)
+      },
+      take() {
+        const taken = file
+        file = null
+        return taken
+      },
+    }
+  }
+
+  return { isHome, searchOf, parse, render, projectLink, clicks }
 })()
