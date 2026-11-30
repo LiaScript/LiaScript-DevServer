@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script>
+    // the folder of this page, every address starts with it
+    const BASE = location.pathname.slice(0, location.pathname.lastIndexOf('/'))
+    const PLAYER = BASE + '/liascript/index.html'
+    // no bar in a frame, so also none in the frame of this page
+    if (window !== window.top) {
+      window.stop()
+      location.replace(PLAYER + location.search + location.hash)
+    }
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LiaScript-DevServer</title>
+  <style>
+    :root {
+      --bg: #ffffff; --surface: #f4f7f7; --border: #dfe6e6; --ink: #121a1b;
+      --ink-muted: #4a5658; --brand: #0b7a80; --on-accent: #ffffff;
+      color-scheme: light;
+    }
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    body { display: flex; flex-direction: column; font: 16px/20px system-ui, sans-serif; background: var(--surface); color: var(--ink); }
+    [hidden] { display: none !important; }
+    header, #row { flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 0 8px; background: var(--surface); border-bottom: 1px solid var(--border); }
+    header { height: 48px; }
+    #row { flex-wrap: wrap; padding: 4px 8px; }
+    svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    a:focus-visible, button:focus-visible, select:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+    #start, #devices { flex: none; box-sizing: border-box; min-width: 44px; height: 44px; padding: 0 12px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+    #start:hover, #devices:hover { background: var(--border); }
+    #devices[aria-expanded="true"] { color: var(--brand); }
+    #path { flex: 1; min-width: 0; }
+    #row select, #row button { box-sizing: border-box; min-width: 44px; max-width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; }
+    #row :disabled { opacity: .4; cursor: default; }
+    #row button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: var(--on-accent); }
+    #size { color: var(--ink-muted); }
+    #stage { flex: 1; min-height: 0; display: flex; overflow: hidden; }
+    #stage.scroll { overflow: auto; padding: 16px; box-sizing: border-box; }
+    /* margin:auto centers without clipping the left edge when the device is larger than the stage */
+    /* clip, not hidden: a hidden box still scrolls when LiaScript's scrollIntoView
+       reaches out of the iframe, which shifted the screen inside the device */
+    #holder { margin: auto; flex: none; overflow: clip; }
+    #holder.device { box-shadow: 0 0 0 6px #222, 0 8px 30px rgba(0,0,0,.4); border-radius: 4px; }
+    iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; }
+    @media (max-width: 767px) {
+      #devices span { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <!-- the icons: Lucide (ISC license, lucide.dev) -->
+  <header>
+    <a id="start" href="start" title="Back to the start of the course" aria-label="Back to the start of the course">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    </a>
+    <nav id="path" aria-label="Files"></nav>
+    <button id="devices" type="button" title="Preview on different devices" aria-label="Preview on different devices" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="14" height="10" rx="1"/><rect x="15" y="9" width="7" height="12" rx="1"/><path d="M5 18h7"/></svg>
+      <span>Devices</span>
+    </button>
+  </header>
+  <div id="row" hidden>
+    <select id="device" title="Preview device" aria-label="Preview device"></select>
+    <button id="rotate" type="button" title="Rotate device" aria-label="Rotate device">Rotate</button>
+    <button id="fit" type="button" title="Scale the device to fit the window">Fit</button>
+    <button id="actual" type="button" title="Show at actual size (scroll)">100 %</button>
+    <select id="scaling" title="Display scaling inside the device" aria-label="Display scaling inside the device"></select>
+    <span id="size"></span>
+  </div>
+  <div id="stage"><div id="holder"><iframe id="frame" title="LiaScript course" allow="autoplay; fullscreen; microphone; camera; clipboard-write"></iframe></div></div>
+
+  <script src="liascript/device.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id)
+    const frame = $('frame')
+
+    const preview = devicePreview({
+      button: $('devices'), row: $('row'), device: $('device'), rotate: $('rotate'), fit: $('fit'),
+      actual: $('actual'), scaling: $('scaling'), size: $('size'), stage: $('stage'), holder: $('holder'), frame,
+    })
+
+    // /device of older versions comes here with the devices open
+    if (location.pathname === BASE + '/view-devices') {
+      preview.setOpen(true)
+      history.replaceState(history.state, '', BASE + '/view' + location.search + location.hash)
+    }
+
+    frame.src = PLAYER + location.search + location.hash
+  </script>
+</body>
+</html>

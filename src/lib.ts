@@ -288,10 +288,40 @@ export async function start(
     }
   })
 
-  // device preview: the course from the query string in a resizable iframe
+  // the files of the view, revalidated on every load: a cached one from an
+  // older version may not fit to the others
+  function sendView(res: express.Response, file: string) {
+    res.sendFile(file, {
+      root: path.resolve(path.join(dirname, 'views')),
+      headers: { 'Cache-Control': 'no-cache' },
+    })
+  }
+
+  // the course from the query string in an iframe below the bar,
+  // /view-devices comes with the device preview open
+  app.get(
+    ['/view', '/view-devices'],
+    function (req: express.Request, res: express.Response) {
+      if (req.originalUrl.includes('?')) sendView(res, 'view.html')
+      else res.redirect('/start')
+    },
+  )
+
+  // the address of older versions. The query is the address of the course, it
+  // has to stay as it is, so no req.query
   app.get('/device', function (req: express.Request, res: express.Response) {
-    res.sendFile('device.html', { root: path.join(dirname, 'views') })
+    const query = req.originalUrl.indexOf('?')
+    res.redirect(
+      query < 0 ? '/start' : '/view-devices' + req.originalUrl.slice(query),
+    )
   })
+
+  app.get(
+    '/liascript/device.js',
+    function (req: express.Request, res: express.Response) {
+      sendView(res, 'device.js')
+    },
+  )
 
   app.get(
     '/liascript/',
