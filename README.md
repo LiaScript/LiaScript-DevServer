@@ -156,6 +156,8 @@ The bar above the course does not cover anything of it:
   preview on phones, tablets, monitors and beamers.
 - `/liascript/index.html?http://localhost:3000/README.md` shows the same course
   without the bar, for example to embed it.
+- `Ctrl+P` (`Cmd+P`) prints the course. The print command in the menu of the
+  browser prints only the visible part, use the address without the bar for it.
 - The former address of the device preview, `/device?…`, still works and opens
   the course with the devices folded out.
 

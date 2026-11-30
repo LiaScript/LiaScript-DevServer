@@ -165,6 +165,20 @@
       showPath(search)
     }
 
+    // Ctrl+P: the browser would print this page with only the part of the
+    // course that the frame shows, so the course prints itself. The print of
+    // the browser's menu cannot be changed.
+    function printCourse(e) {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'p') return
+      try {
+        // fails for another origin, then the browser prints as usual
+        const { print } = frame.contentWindow
+        e.preventDefault()
+        print.call(frame.contentWindow)
+      } catch (err) {}
+    }
+    addEventListener('keydown', printCourse, true)
+
     // LiaScript changes the slide with pushState, which fires no event. A
     // reload gives the frame a new window, so this runs on every load.
     frame.addEventListener('load', () => {
@@ -180,11 +194,27 @@
         }
         win.addEventListener('hashchange', sync)
         win.addEventListener('popstate', sync)
+        win.addEventListener('keydown', printCourse, true)
         new MutationObserver(sync).observe(win.document.head, { childList: true, subtree: true, characterData: true })
       } catch (e) {
         // of another origin
       }
       sync()
+      // the keys go to the course, as without the bar, unless the bar is in use
+      if (document.activeElement === document.body) frame.focus()
+    })
+
+    // another slide typed into the address, or a bookmark to it. replace, the
+    // step in the history is the one of this page.
+    addEventListener('hashchange', () => {
+      try {
+        const at = frame.contentWindow.location
+        // without a # it would load the course again
+        const hash = location.hash || '#1'
+        if (at.pathname === PLAYER && at.hash !== hash) at.replace(at.pathname + at.search + hash)
+      } catch (e) {
+        // of another origin
+      }
     })
 
     // LiaScript's light or dark mode, not the system's: the player keeps it in

@@ -23,7 +23,8 @@ function write(file, text) {
 write('README.md', '<!--\nauthor: Test\nlanguage: en\n-->\n\n# Start\n\nOne\n\n## Two\n\nTwo\n\n## Three\n\nThree\n')
 write('unit-2/respiration.md', '# Respiration\n\nOne\n\n## In the cell\n\nTwo\n')
 write('Kurs 1/übung.md', '# Übung\n\nEins\n')
-write('a-long-folder-name/another-long-folder-name/a-very-long-file-name-for-a-course.md', '# Long\n\nOne\n')
+const LONG = 'a-long-folder-name/'.repeat(9) + 'a-very-long-file-name-for-a-course.md'
+write(LONG, '# Long\n\nOne\n')
 
 const servers = []
 
@@ -85,6 +86,11 @@ async function newPage({ width = 1280, height = 800, init } = {}) {
     browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH })
   }
   const context = await browser.newContext({ viewport: { width, height } })
+  // the player asks a proxy on the web for a course that it cannot load
+  await context.route(
+    (url) => /^https?:$/.test(url.protocol) && !['localhost', '127.0.0.1'].includes(url.hostname),
+    (route) => route.abort(),
+  )
   if (init) await context.addInitScript(init)
   return context.newPage()
 }
@@ -235,7 +241,6 @@ sections.path = async () => {
   p = await view('unit-2/respiration.md', { width: 390, height: 844 })
   assert.deepStrictEqual(await links(p), [['respiration.md', '/home/unit-2']])
 
-  const LONG = 'a-long-folder-name/another-long-folder-name/a-very-long-file-name-for-a-course.md'
   for (const [width, name] of [[390, '#path .folder'], [1280, '#path .file']]) {
     p = await view(LONG, { width, height: 844 })
     const at = await p.evaluate((name) => {
@@ -245,6 +250,12 @@ sections.path = async () => {
     }, name)
     assert.ok(at.over <= 0 && at.w >= 60 && at.right <= at.devices && at.end <= width, JSON.stringify(at))
   }
+  // at 1280 px: the folders do not fit and give way, the whole name is there
+  const fit = await p.evaluate(() => {
+    const [folders, file] = ['.folders a', '.file'].map((name) => document.querySelector('#path ' + name))
+    return [folders.scrollWidth > folders.clientWidth, file.scrollWidth <= file.clientWidth]
+  })
+  assert.deepStrictEqual(fit, [true, true])
 
   // another server: only its host (localhost and 127.0.0.1 are two origins)
   const foreign = `${s.origin}/view?http://127.0.0.1:${s.port}/README.md`
@@ -267,6 +278,15 @@ sections.path = async () => {
     assert.strictEqual(await raw.isVisible('#row'), true)
     assert.strictEqual((await raw.$$('#path img')).length, 0)
   }
+
+  const IMG = '<img src=x onerror="window.hit=1">'
+  const evil = await newPage()
+  await evil.goto(`${s.origin}/view?${s.origin}/${encodeURIComponent(IMG)}/${encodeURIComponent(IMG)}.md`)
+  assert.strictEqual((await evil.textContent('#path .file')).trim(), IMG + '.md')
+  assert.strictEqual((await links(evil))[1][0], IMG)
+  await evil.waitForTimeout(300) // onerror would come later
+  assert.strictEqual((await evil.$$('#path img')).length, 0)
+  assert.strictEqual(await evil.evaluate(() => window.hit), undefined)
 
   // address: slide, own query, F5, another course, back
   const own = `${s.origin}/view?${s.origin}/README.md?a=1&b=%20x`
@@ -427,6 +447,69 @@ sections.arrows = async () => {
       }
   console.log(`  ${compared} of 120 arrows compared`)
   assert.ok(compared > 60, 'most states must be comparable')
+}
+
+// what a course does without the bar, it does below it as well
+sections.shell = async () => {
+  const s = await serve('README.md')
+  const url = `${s.origin}/view?${s.origin}/README.md`
+  // the address, the frame and what LiaScript shows
+  const slide = (p, n) => p.waitForFunction((n) => {
+    const doc = document.querySelector('#frame').contentDocument
+    const number = doc.querySelector('.lia-pagination__current')
+    return location.hash === '#' + n && doc.location.hash === '#' + n && number && number.textContent.trim().endsWith(' ' + n)
+  }, n, { timeout: 5000 })
+
+  // another slide in the address, and back through all steps
+  let p = await openPage(url + '#1')
+  await slide(p, 1)
+  await p.evaluate(() => (location.hash = '#3'))
+  await slide(p, 3)
+  await course(p).click('#lia-btn-prev')
+  await slide(p, 2)
+  for (const n of [3, 1]) {
+    await p.goBack()
+    await slide(p, n)
+  }
+  for (const n of [3, 2]) {
+    await p.goForward()
+    await slide(p, n)
+  }
+
+  // the keys work at once, but the focus is not taken from the bar
+  p = await openPage(url + '#1')
+  await slide(p, 1)
+  await p.waitForFunction(() => document.activeElement.id === 'frame', null, { timeout: 5000 })
+  await p.keyboard.press('ArrowRight')
+  await slide(p, 2)
+  await p.focus('#devices')
+  await p.evaluate(() => new Promise((done) => {
+    const f = document.querySelector('#frame')
+    f.addEventListener('load', () => setTimeout(done, 100), { once: true })
+    f.contentWindow.location.reload()
+  }))
+  assert.strictEqual(await p.evaluate(() => document.activeElement.id), 'devices')
+
+  // Ctrl+P prints the course and not the part of it that the frame shows
+  await course(p).waitForSelector('#lia-btn-prev', { state: 'attached' })
+  await course(p).evaluate(() => {
+    window.printed = 0
+    window.print = () => window.printed++
+  })
+  await p.keyboard.press('Control+p')
+  assert.strictEqual(await course(p).evaluate(() => window.printed), 1, 'focus in the bar')
+  await p.focus('#frame')
+  await p.keyboard.press('Control+p')
+  assert.strictEqual(await course(p).evaluate(() => window.printed), 2, 'focus in the course')
+  // the print of the browser itself does not come as well
+  for (const f of [p.mainFrame(), course(p)]) {
+    const prevented = await f.evaluate(() => {
+      const e = new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, cancelable: true, bubbles: true })
+      document.body.dispatchEvent(e)
+      return e.defaultPrevented
+    })
+    assert.strictEqual(prevented, true)
+  }
 }
 
 async function main() {
