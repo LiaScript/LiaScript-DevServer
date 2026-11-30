@@ -702,8 +702,10 @@ function content(msg) {
 
 // ------------------------------------------------------------------ agents
 
-// who the user talks to, on the button and in the robots of a workflow
+// who the user talks to, on the button of the bar, the head of the chat and in
+// the robots of a workflow
 var who = document.getElementById('who')
+var chatButton = document.getElementById('chat-button')
 var team = document.getElementById('agents')
 var current = ''
 var currentAgent // {name, emoji, label} of the current agent, if there is one
@@ -719,12 +721,19 @@ function showAgents(agents) {
   currentAgent = now
   // the learner view: only the agent who teaches, larger on the stage
   document.body.classList.toggle('learner', agents.view == 'learner')
-  who.textContent = ''
-  // the green dot: the agent the user talks to, here and in the robots
-  var face = document.createElement('span')
-  face.className = now ? 'face live' : 'face'
-  face.append(Avatar.bot(now, 22))
-  who.append(face, now ? now.label || now.name : 'LiaAgent')
+  var name = now ? now.label || now.name : 'LiaAgent'
+  ;[who, chatButton].forEach(function (el) {
+    // the green dot: the agent the user talks to, here and in the robots
+    var face = document.createElement('span')
+    face.className = now ? 'face live' : 'face'
+    face.append(Avatar.bot(now, 22))
+    var label = document.createElement('span')
+    label.className = 'label'
+    label.textContent = name
+    el.textContent = ''
+    el.append(face, label)
+  })
+  chatButton.setAttribute('aria-label', name)
 
   team.textContent = ''
   ;(agents.list || []).forEach(function (agent) {
@@ -1046,6 +1055,8 @@ var dockButton = document.getElementById('dock')
 var topBar = document.getElementById('top')
 new ResizeObserver(function () {
   document.body.style.setProperty('--top', px(topBar.offsetHeight))
+  // a floating chat makes room for it
+  applyDock()
 }).observe(topBar)
 
 // The device preview only resizes the frame. A listing, a file or a web page
@@ -1102,7 +1113,7 @@ function applyDock() {
   dockButton.setAttribute('aria-pressed', String(dock.on))
   tr(dockButton, dock.on ? 'Float over the course' : 'Dock at the side', 'title')
   tr(dockButton, dock.on ? 'Float over the course' : 'Dock at the side', 'aria-label')
-  // closed, the button floats and the course has the whole width
+  // closed, the course has the whole width
   document.body.classList.toggle('docked', dock.on && room && box.open)
   if (!docked()) return clamp()
   document.body.style.setProperty('--dock', px(dockWidth(dock.width)))
@@ -1115,15 +1126,16 @@ dockButton.addEventListener('click', function () {
   save()
 })
 
-// keeps the whole chat, open or not, on the screen
+// keeps the chat on the screen, below the bar
 function clamp() {
-  // the CSS holds a docked one in place, its floating place stays as it was
-  if (docked()) return
+  // the CSS holds a docked one in place, its floating place stays as it was,
+  // and a closed one has no size
+  if (docked() || !box.open) return
   var rect = box.getBoundingClientRect()
   var right = parseFloat(getComputedStyle(box).right)
   var bottom = parseFloat(getComputedStyle(box).bottom)
   box.style.right = px(Math.max(0, Math.min(right, innerWidth - rect.width)))
-  box.style.bottom = px(Math.max(0, Math.min(bottom, innerHeight - rect.height)))
+  box.style.bottom = px(Math.max(0, Math.min(bottom, innerHeight - rect.height - topBar.offsetHeight)))
 }
 
 function save() {
@@ -1153,7 +1165,20 @@ try {
 } catch (e) {}
 applyDock()
 addEventListener('resize', applyDock)
-box.addEventListener('toggle', applyDock)
+box.addEventListener('toggle', function () {
+  chatButton.setAttribute('aria-expanded', String(box.open))
+  applyDock()
+})
+
+chatButton.addEventListener('click', function () {
+  box.open = !box.open
+})
+// the head goes with the chat, the keys go on at the button
+who.addEventListener('click', function () {
+  setTimeout(function () {
+    if (!box.open) chatButton.focus()
+  }, 0)
+})
 
 function swallow(e) {
   e.preventDefault()
@@ -1172,7 +1197,7 @@ function drag(handle, move) {
     function onMove(e) {
       var dx = e.clientX - x
       var dy = e.clientY - y
-      // a click on the button still opens and closes the chat
+      // a click on the head still closes the chat
       if (!started && Math.abs(dx) + Math.abs(dy) < 5) return
       started = true
       document.body.classList.add('dragging')
@@ -1200,7 +1225,7 @@ function drag(handle, move) {
 }
 
 drag(who, {
-  // a docked chat stays where it is, the button only opens and closes it;
+  // a docked chat stays where it is, its head only closes it;
   // on a phone the chat fills the screen
   off: function () {
     return docked() || document.body.classList.contains('phone')
@@ -1226,13 +1251,14 @@ drag(document.getElementById('grip'), {
       dock.width = dockWidth(start.dock - dx)
       return applyDock()
     }
-    // not past the edges of the screen, the min size comes from the CSS
+    // not past the edges of the screen and the bar, the min size comes from
+    // the CSS
     var rect = box.getBoundingClientRect()
     var chrome = rect.height - panel.offsetHeight
     var right = innerWidth - rect.right
     var bottom = innerHeight - rect.bottom
     panel.style.width = px(Math.min(start.width - dx, innerWidth - right - 2))
-    panel.style.height = px(Math.min(start.height - dy, innerHeight - bottom - chrome))
+    panel.style.height = px(Math.min(start.height - dy, innerHeight - bottom - chrome - topBar.offsetHeight))
   },
 })
 

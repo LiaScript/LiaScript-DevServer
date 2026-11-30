@@ -40,6 +40,7 @@
         --bar-muted: #4a5658;
         --bar-brand: #0b7a80;
         --bar-on: #ffffff;
+        --bar-tint: #e5f5f6;
       }
       .lia-variant-dark {
         --surface: 28, 32, 34;
@@ -55,6 +56,7 @@
         --bar-muted: #a3b0b1;
         --bar-brand: #4fd0d6;
         --bar-on: #121a1b;
+        --bar-tint: #143033;
       }
       html,
       body {
@@ -137,6 +139,24 @@
         opacity: 0.4;
         background: none;
         cursor: default;
+      }
+      /* the agent: closed, the chat is only this button */
+      #top > #chat-button {
+        max-width: 14rem;
+        height: 28px;
+        margin: 0 4px;
+        padding: 0 12px 0 6px;
+        border: 1px solid var(--bar-line);
+        background: var(--bar-bg);
+        color: var(--bar-ink);
+        font-weight: 600;
+      }
+      #top > #chat-button[aria-expanded='true'] {
+        background: var(--bar-tint);
+      }
+      #chat-button .label {
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       /* the folders give way first, the name of the file stays visible */
       #path {
@@ -302,7 +322,10 @@
           0 18px 48px -12px rgba(var(--hl), 0.4),
           0 4px 14px rgb(0 0 0 / 0.3);
       }
-      /* the button moves the chat: dragged it does not toggle */
+      #chat:not([open]) {
+        display: none;
+      }
+      /* the head moves the chat: dragged it does not close it */
       #chat > summary {
         padding: 0.5rem 0.8rem;
         font-weight: 600;
@@ -402,12 +425,12 @@
         display: flex;
         flex-direction: column;
         width: min(26rem, calc(100vw - 2rem - 2px));
-        height: min(34rem, calc(100vh - 5rem));
+        height: min(34rem, calc(100vh - 5rem - var(--top)));
         min-width: 16rem;
         min-height: 14rem;
         /* a size from a bigger window must not push the chat off screen */
         max-width: calc(100vw - 2px);
-        max-height: calc(100vh - 3rem);
+        max-height: calc(100vh - 3rem - var(--top));
         border-top: 1px solid var(--line);
       }
       /* which chat, and which agent of a workflow */
@@ -1054,7 +1077,8 @@
         </svg>
         <span data-t="Phone">Phone</span>
       </button>
-      <button id="chat-button" type="button" hidden></button>
+      <!-- the agent, opens and closes the chat -->
+      <button id="chat-button" type="button" aria-expanded="true" aria-label="LiaAgent">LiaAgent</button>
       <div id="row" hidden>
         <select id="device" title="Preview device" data-t-title="Preview device" aria-label="Preview device" data-t-aria-label="Preview device"></select>
         <button id="rotate" type="button" title="Rotate device" data-t-title="Rotate device" aria-label="Rotate device" data-t-aria-label="Rotate device" data-t="Rotate">Rotate</button>

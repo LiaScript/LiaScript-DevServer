@@ -75,7 +75,13 @@ async function serve(input, ...args) {
   servers.push(child)
   const origin = `http://localhost:${port}`
   for (let i = 0; i < 100; i++) {
-    if (await get(origin + '/').catch(() => null)) return { port, origin }
+    if (await get(origin + '/').catch(() => null)) {
+      let id = 0
+      // a call of the agent, its answer is not needed
+      const call = (method, params) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) + '\n')
+      call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'check', version: '0' } })
+      return { port, origin, tool: (name, args) => call('tools/call', { name, arguments: args }) }
+    }
     if (child.exitCode !== null) break
     await new Promise((r) => setTimeout(r, 100))
   }
@@ -526,6 +532,107 @@ sections.share = async () => {
   }
 }
 
+// the agent is always in the bar, only its button and the head of the chat
+// open and close the chat
+sections.chat = async () => {
+  const s = await serve('README.md')
+  const url = `${s.origin}/liascript/chat.html?${s.origin}/README.md`
+  const p = await openShell(url)
+  const open = (is) => p.waitForFunction((is) => {
+    const chat = document.querySelector('#chat')
+    return chat.open === is && chat.getClientRects().length > 0 === is &&
+      document.querySelector('#chat-button').getAttribute('aria-expanded') === String(is)
+  }, is, { timeout: 5000 })
+
+  await open(true)
+  assert.strictEqual(await p.getAttribute('#chat-button', 'aria-label'), 'LiaAgent')
+  await p.click('#chat-button')
+  await open(false)
+  assert.strictEqual((await box(p, '#view')).right, 1280)
+  await p.click('#chat-button')
+  await open(true)
+  await p.click('#who')
+  await open(false)
+  await p.waitForFunction(() => document.activeElement.id === 'chat-button')
+
+  // closed, on every page, and whatever the bar does
+  await p.click('#devices')
+  await p.click('#devices')
+  await p.click('#browse')
+  await p.keyboard.press('Escape')
+  await p.click('#path .root')
+  await at(p, '?/home', 'Project folder')
+  for (const file of ['unit-2', 'dot.png', 'a.pdf']) {
+    await p.frameLocator('#course').locator(`a:has-text("${file}")`).click()
+    await p.waitForFunction((file) => document.querySelector('#path .file')?.textContent === file, file)
+    assert.ok(await p.isVisible('#chat-button'), file)
+    await open(false)
+    if (file !== 'unit-2') await p.click('#path .folders a')
+    await at(p, '?/home/unit-2', 'Project folder/unit-2')
+  }
+  await p.click('#home')
+  await at(p, `?${s.origin}/README.md`, 'Project folder/README.md')
+  await open(false)
+
+  // the same name and face, with the green dot
+  s.tool('set_agent', { name: 'tutor', emoji: '🎓', label: 'Tutor' })
+  await p.waitForFunction(() => document.querySelector('#chat-button').textContent.includes('Tutor'))
+  assert.strictEqual(await p.getAttribute('#chat-button', 'aria-label'), 'Tutor')
+  assert.strictEqual(await p.locator('#chat-button .face.live svg').count(), 1)
+  await p.click('#chat-button')
+  await open(true)
+  assert.ok((await p.textContent('#who')).includes('Tutor'))
+
+  // docked below the bar, also with the devices
+  for (const height of [36, 72, 36]) {
+    await p.waitForFunction((height) => document.querySelector('#chat').getBoundingClientRect().top === height, height)
+    assert.strictEqual((await box(p, '#top')).bottom, height)
+    assert.ok((await box(p, '#say')).bottom <= 800)
+    await p.click('#devices')
+  }
+  await p.context().close()
+
+  // floating it is never over the bar: the place and size of an older version,
+  // after a drag and a resize, below the devices, and in a lower window
+  const f = await openShell(url, {
+    init: `localStorage.getItem('liascript-chat-layout') || localStorage.setItem('liascript-chat-layout',
+      JSON.stringify({ right: '0px', bottom: '5000px', height: '5000px', dock: false }))`,
+  })
+  const below = async (what) => {
+    await f.waitForTimeout(300)
+    const chat = await box(f, '#chat')
+    assert.ok(chat.top >= (await box(f, '#top')).bottom, what + JSON.stringify(chat))
+    assert.ok(chat.bottom <= f.viewportSize().height, what + JSON.stringify(chat))
+  }
+  const drag = async (selector, dx, dy) => {
+    const b = await box(f, selector)
+    const [x, y] = selector === '#grip' ? [b.left + 4, b.top + 4] : [b.left + 60, b.top + 15]
+    await f.mouse.move(x, y)
+    await f.mouse.down()
+    await f.mouse.move(x + dx / 2, y + dy / 2)
+    await f.mouse.move(x + dx, y + dy)
+    await f.mouse.up()
+  }
+  await below('loaded ')
+  await f.evaluate(() => {
+    document.querySelector('#panel').style.height = '300px'
+  })
+  await drag('#who', -100, -900)
+  await below('dragged ')
+  assert.ok((await box(f, '#chat')).top < 100, 'it was dragged to the top')
+  await drag('#who', 0, 300)
+  await drag('#grip', -50, -900)
+  await below('resized ')
+  await f.click('#devices')
+  await below('devices ')
+  await f.click('#chat-button')
+  await f.waitForSelector('#chat', { state: 'hidden' })
+  await f.setViewportSize({ width: 1280, height: 500 })
+  await f.waitForTimeout(200)
+  await f.click('#chat-button')
+  await below('lower ')
+}
+
 // nothing of the shell covers the arrows of LiaScript, see check-view.js
 sections.arrows = async () => {
   const s = await serve('README.md')
@@ -544,13 +651,18 @@ sections.arrows = async () => {
 
   let compared = 0
   let states = 0
-  // from 768 px with the docked chat, below it in the view of the course
-  for (const width of [390, 600, 767, 900, 1280])
+  // from 768 px with the docked and the closed chat, below it in the view of
+  // the course
+  for (const [width, closed] of [[390], [600], [767], [900], [1280], [900, true], [1280, true]])
     for (const mode of ['Textbook', 'Presentation', 'Slides'])
       for (const toc of [true, false]) {
         const init = `localStorage.setItem('settings', ${JSON.stringify(JSON.stringify({ ...settings, mode, table_of_contents: toc }))})`
         const shell = await openShell(`${s.origin}/liascript/chat.html${q}`, { width, init })
-        assert.strictEqual(await shell.evaluate(() => document.body.classList.contains('docked')), width >= 768)
+        if (closed) {
+          await shell.click('#chat-button')
+          await shell.waitForSelector('#chat', { state: 'hidden' })
+        }
+        await shell.waitForFunction((docked) => document.body.classList.contains('docked') === docked, width >= 768 && !closed)
         const inside = await course(shell)
         const size = await inside.evaluate(() => ({ width: innerWidth, height: innerHeight }))
         const bare = await newPage({ ...size, init })
@@ -569,7 +681,7 @@ sections.arrows = async () => {
           }
           for (const id of ARROWS) {
             states++
-            const state = JSON.stringify({ width, mode, toc, hidden, id })
+            const state = JSON.stringify({ width, closed, mode, toc, hidden, id })
             if (!(await bare.evaluate(hit, id)).ok) {
               console.log('  LiaScript covers it itself:', state)
               continue
