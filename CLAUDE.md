@@ -11,10 +11,11 @@ with optional live-reload on file change.
 ## Build commands
 
 ```bash
-npm run build    # parcel-bundles src/index.ts -> dist/index.js, adds shebang, then builds the lib
+npm run build    # parcel-bundles src/index.ts -> dist/index.js, makes it executable, then builds the lib
 npm run lib      # tsc-compiles src/lib.ts -> dist/lib.js (+ .d.ts), commonjs module, for programmatic use
-npm run shebang  # prepends #!/usr/bin/env node to dist/index.js and chmods it executable
+npm run shebang  # makes dist/index.js executable, the #! line is the first one of src/index.ts
 node src/check.js  # end-to-end check of --mcp against the BUILT dist/index.js, so run `npm run build` first
+node src/check-view.js  # the bar of view.html without --mcp, headless, also against the BUILT dist/ (same variables as below)
 node src/screenshots.js  # the README's pics/chat/*.png, headless (PLAYWRIGHT_MODULE_PATH, PLAYWRIGHT_CHROMIUM_PATH)
 ```
 
@@ -81,8 +82,11 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
     'main'` with `layout: 'index'`, so `views/layouts/index.hbs` is the actual page shell and `main.hbs` is the
     content partial), and as raw files/redirects everywhere else under `/*`.
   - When a `.md` file is requested under `/home/*`, redirects to the LiaScript player with the file as a query
-    param (`/liascript/index.html?http://host:port/path/to/file.md`), or to the online LiaScript.github.io player
-    if `--test` is set.
+    param (`/view?http://host:port/path/to/file.md`, in agent mode the chat shell), or to the online
+    LiaScript.github.io player if `--test` is set. `/liascript/index.html?…` is the course alone.
+  - Without `--mcp` the course, listings and files open in the frame of `views/view.html` below a bar with the
+    way to the start course (`/start`), the folders and the device preview (`views/device.js`). A tab on `/home/…`
+    becomes `/view?/home/…`, `/device?…` becomes `/view-devices?…`. In agent mode both lead to the chat shell.
   - Optional live reload (`--live`): uses `chokidar` to watch the target folder (also the folder of a single input
     file) and the `reload` npm package to push browser refreshes. chokidar 4 has no globs, so `ignored()` skips
     hidden files and folders and `node_modules` below the root, and every file whose extension is missing from

@@ -69,12 +69,17 @@ var home = ''
 // The addresses the browser sees: --share (src/share.ts) names those of its
 // page (x-lia-origin) and of the page for web pages (x-lia-web-origin), with
 // the folder of the page (https://liascript.github.io/share), a tab on this
-// machine sees ours. Every path the server hands out starts with it.
+// machine sees ours. Every path the server hands out starts with it. Without
+// --mcp the server is in the network too: there it is the address the browser
+// used, ours would be the localhost of the other device.
 function validOrigin(o: any) {
   return typeof o == 'string' && /^https?:\/\/[\w.-]+(:\d+)?(\/[\w.~-]+)*$/.test(o) ? o : ''
 }
 function originOf(req: express.Request) {
-  return validOrigin(req.headers['x-lia-origin']) || origin
+  return (
+    validOrigin(req.headers['x-lia-origin']) ||
+    (player === '/view' ? `${req.protocol}://${req.get('host')}` : origin)
+  )
 }
 
 // the servers for src/share.ts, and the link it hands out
@@ -130,8 +135,9 @@ function shareMessage(show = false) {
 function toShells(msg: object) {
   clients.forEach((client: any) => client.chat && !client.remote && client.write(`data: ${JSON.stringify(msg)}\n\n`))
 }
-// in agent mode the chat shell, which shows the player in an iframe
-var player = '/liascript/index.html'
+// the page that shows the player in an iframe: the view with the bar, in agent
+// mode the chat shell
+var player = '/view'
 // --test: the course in the player of the LiaScript website
 const ONLINE = 'https://LiaScript.github.io/course/'
 // web: the address of a web page the shell shows instead of a course
@@ -555,28 +561,6 @@ events.onmessage = (event) => {
 const agentScript =
   '<script src="/liascript/activity.js"></script><script src="/liascript/agent.js"></script>'
 
-// small button on a top-level course page that opens it in the device preview
-// (views/device.html); not shown inside that preview's iframe or without a course
-const deviceButtonScript = `<script>
-if (window === window.top && document.location.search) {
-  window.addEventListener('DOMContentLoaded', function () {
-    var b = document.createElement('button')
-    b.title = 'Preview on different devices'
-    b.setAttribute('aria-label', b.title)
-    b.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="14" height="10" rx="1"/><rect x="15" y="9" width="7" height="12" rx="1"/><path d="M5 18h7"/></svg>'
-    b.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:100000;padding:4px;line-height:0;border:1px solid #888;border-radius:4px;background:#fff;color:#333;opacity:.35;cursor:pointer'
-    b.onmouseenter = b.onfocus = function () { b.style.opacity = 1 }
-    b.onmouseleave = b.onblur = function () { b.style.opacity = .35 }
-    b.onclick = function () {
-      // base__ of gotoScript: the folder of the share page through --share
-      window.location.href = base__ + '/device' + document.location.search + document.location.hash
-    }
-    // outside <body>, which LiaScript's Elm runtime owns and would clear
-    document.documentElement.appendChild(b)
-  })
-}
-</script>`
-
 var serverPointer: any
 
 init(__dirname)
@@ -584,7 +568,17 @@ init(__dirname)
 export function init(serverPath?: string, nodeModulesPath?: string) {
   dirname = serverPath || path.join(__dirname, '..')
 
+  // the editor in node_modules of the package, or next to it (npx and a local
+  // npm install put the dependencies up, beside @liascript/devserver)
   node_modules = nodeModulesPath || path.join(dirname, 'node_modules')
+  if (!nodeModulesPath)
+    for (let d = dirname; ; d = path.dirname(d)) {
+      if (fs.existsSync(path.join(d, 'node_modules', '@liascript/editor/dist'))) {
+        node_modules = path.join(d, 'node_modules')
+        break
+      }
+      if (path.dirname(d) === d) break
+    }
 
   liascriptPath = path.resolve(
     path.join(node_modules, '@liascript/editor/dist'),
@@ -647,6 +641,17 @@ export async function start(
     project.readme = inputFile = path.basename(input)
   }
 
+  // where the course file opens, origin is this server as the browser sees it
+  function courseURL(origin: string, file: string): string {
+    return (testOnline ? ONLINE : origin + player) + '?' + origin + '/' + file
+  }
+
+  // --test: the LiaScript website gets the configured address, as before the
+  // bar, not the one of the request
+  function courseOrigin(req: express.Request): string {
+    return testOnline ? validOrigin(req.headers['x-lia-origin']) || origin : originOf(req)
+  }
+
   app.set('view engine', 'hbs')
   app.engine(
     'hbs',
@@ -659,10 +664,10 @@ export async function start(
   app.set('views', path.resolve(path.join(dirname, 'views')))
 
   origin = 'http://' + hostname + ':' + port
+  player = agent ? '/liascript/chat.html' : '/view'
   state.root = path.resolve(project.path)
 
   if (agent) {
-    player = '/liascript/chat.html'
     events = origin + '/agent/events/' + token
     // where the MCP client opened the project, which is usually root
     chats.open(path.join(process.cwd(), '.chats'))
@@ -799,13 +804,13 @@ export async function start(
 
   // the course of --input, a folder lists its files. With a course the
   // listing showed technical files, and users had to guess which is theirs.
-  app.get('/', function (req: express.Request, res: express.Response) {
+  app.get(['/', '/start'], function (req: express.Request, res: express.Response) {
     // through --share every address starts with the share page. A folder in
     // agent mode: the listing in the shell at once, /home becomes it only for
     // a tab (Sec-Fetch-Dest), the share page loads / in a frame
     const o = originOf(req)
     res.redirect(
-      project.readme ? (testOnline ? ONLINE : o + player) + '?' + o + '/' + project.readme : o + (agent ? player + '?/home' : '/home'),
+      project.readme ? courseURL(courseOrigin(req), project.readme) : o + (agent ? player + '?/home' : '/home'),
     )
   })
 
@@ -819,8 +824,17 @@ export async function start(
     // in the frame of the shell the listing and the bare player
     const dest = req.headers['sec-fetch-dest']
 
-    // Is it a directory?
-    if (agent && stats.isDirectory() && dest === 'document') {
+    // Without --mcp a tab shows listings and files below the bar, the frame of
+    // the view and every other client get them as they are. A course has its
+    // own address. Over http in the network browsers do not send this header,
+    // there the script of the layout opens the view.
+    res.vary('Sec-Fetch-Dest')
+    const isCourse =
+      stats.isFile() && req.params[0].toLocaleLowerCase().endsWith('.md')
+    if (
+      dest === 'document' &&
+      (agent ? stats.isDirectory() : !testOnline && !isCourse)
+    ) {
       res.redirect(originOf(req) + player + '?' + req.path)
     } else if (stats.isDirectory()) {
       const files = fs.readdirSync(currentPath).filter((e: string) => {
@@ -844,6 +858,8 @@ export async function start(
         // in agent mode the listing sits in the frame of the shell, where /
         // would load a second shell with a second chat
         home: originOf(req) + (agent ? '/home' : '/'),
+        // the shell of agent mode has the listing in its frame already
+        bar: !agent && !testOnline,
         path: paths,
         file: files
           .map((file: string) => {
@@ -861,9 +877,12 @@ export async function start(
           ),
       })
     } else if (stats.isFile()) {
-      if (req.params[0].toLocaleLowerCase().endsWith('.md')) {
+      if (isCourse) {
+        const file = req.params[0].replace(/^\/+/, '')
         res.redirect(
-          (testOnline ? ONLINE : originOf(req) + (agent && dest === 'iframe' ? '/liascript/index.html' : player)) + '?' + originOf(req) + '/' + req.params[0].replace(/^\/+/, ''),
+          agent && !testOnline && dest === 'iframe'
+            ? originOf(req) + '/liascript/index.html?' + originOf(req) + '/' + file
+            : courseURL(courseOrigin(req), file),
         )
       } else {
         // the listing is for looking at a file: a LICENSE, .py or .ts was a
@@ -878,10 +897,44 @@ export async function start(
     }
   })
 
-  // device preview: the course from the query string in a resizable iframe
+  // the files of the view, revalidated on every load: a cached one from an
+  // older version may not fit to the others
+  function sendView(res: express.Response, file: string) {
+    res.sendFile(file, {
+      root: path.resolve(path.join(dirname, 'views')),
+      headers: { 'Cache-Control': 'no-cache' },
+    })
+  }
+
+  // the course from the query string in an iframe below the bar,
+  // /view-devices comes with the device preview open. In agent mode the chat
+  // shell shows it.
+  app.get(
+    ['/view', '/view-devices'],
+    function (req: express.Request, res: express.Response) {
+      const query = req.originalUrl.indexOf('?')
+      if (query < 0) res.redirect(originOf(req) + '/start')
+      else if (agent) res.redirect(originOf(req) + player + req.originalUrl.slice(query))
+      else sendView(res, 'view.html')
+    },
+  )
+
+  // the address of older versions. The query is the address of the course, it
+  // has to stay as it is, so no req.query
   app.get('/device', function (req: express.Request, res: express.Response) {
-    res.sendFile('device.html', { root: path.join(dirname, 'views') })
+    const query = req.originalUrl.indexOf('?')
+    res.redirect(
+      originOf(req) +
+        (query < 0 ? '/start' : '/view-devices' + req.originalUrl.slice(query)),
+    )
   })
+
+  app.get(
+    '/liascript/device.js',
+    function (req: express.Request, res: express.Response) {
+      sendView(res, 'device.js')
+    },
+  )
 
   app.get(
     '/liascript/',
@@ -911,7 +964,6 @@ export async function start(
               ? `<script type='text/javascript' src='https://code.responsivevoice.org/responsivevoice.js?key=${responsiveVoice}'></script>`
               : '') +
             gotoScript +
-            deviceButtonScript +
             (agent ? agentScript : '')
 
           if (agent) {
@@ -1328,10 +1380,14 @@ export async function start(
     },
   )
 
-  // the course of --input, else the file listing
-  home = project.readme
-    ? (testOnline ? ONLINE : origin + player) + '?' + origin + '/' + project.readme
-    : origin
+  // the course of --input, else the file listing. Built for each host:
+  // replacing it in the finished address missed the one in that of the course
+  function startURL(host: string): string {
+    const origin = 'http://' + host + ':' + port
+    return project.readme ? courseURL(origin, project.readme) : origin
+  }
+
+  home = startURL(hostname)
 
   const server = app.listen(port, bind)
 
@@ -1346,9 +1402,7 @@ export async function start(
   console.log('📡 starting server')
   console.log(`   - local:           ${home}`)
   if (!agent) {
-    console.log(
-      `   - on your network: ${home.replace(hostname, lanAddress())}`,
-    )
+    console.log(`   - on your network: ${startURL(lanAddress())}`)
   }
 
   serverPointer = server

@@ -380,6 +380,11 @@ async function main() {
   const SHARE = { 'X-Lia-Origin': 'https://liascript.github.io/share' }
   assert.strictEqual((await request('GET', '/', SHARE)).headers.location, 'https://liascript.github.io/share/liascript/chat.html?https://liascript.github.io/share/README.md', '/ through --share')
   assert.strictEqual((await request('GET', '/', { 'X-Lia-Origin': 'javascript:alert(1)' })).headers.location, start.headers.location, 'a bad X-Lia-Origin is ignored')
+  // the addresses of the bar lead to the chat shell
+  assert.strictEqual((await request('GET', '/start', {})).headers.location, start.headers.location, '/start is the course')
+  const courseQuery = '?http://localhost:3999/README.md'
+  assert.strictEqual((await request('GET', '/view' + courseQuery, {})).headers.location, 'http://localhost:3999/liascript/chat.html' + courseQuery, '/view is the chat shell')
+  assert.strictEqual((await request('GET', '/home', { 'Sec-Fetch-Dest': 'document' })).headers.location, 'http://localhost:3999/liascript/chat.html?/home', 'a folder in a tab')
   assert.strictEqual((await request('GET', '/web?url=https://example.org/', SHARE)).status, 404, 'no web pages through --share without a page for them')
   assert.strictEqual(
     (await request('GET', '/home/README.md', { ...SHARE, 'Sec-Fetch-Dest': 'iframe' })).headers.location,

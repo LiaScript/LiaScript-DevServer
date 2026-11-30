@@ -228,12 +228,27 @@ liascript-mcp --input ../LiaBooks/docs/README.md
 
 ...
 📡 starting server
-   - local:           http://localhost:3000/liascript/index.html?http://localhost:3000/README.md
-   - on your network: http://192.168.2.114:3000/liascript/index.html?http://192.168.2.114:3000/README.md
+   - local:           http://localhost:3000/view?http://localhost:3000/README.md
+   - on your network: http://192.168.2.114:3000/view?http://192.168.2.114:3000/README.md
 ✨ hit Ctrl-c to close the server
 ```
 
 ![preview](pics/preview.gif)
+
+Without `--mcp` there is a bar above the course, it does not cover anything of
+it:
+
+- It shows the way back to the start of the course (the house), the folders of
+  the current file as links to their files, and **Devices**, which folds out a
+  preview on phones, tablets, monitors and beamers.
+- It stays when you open a folder, an image or a PDF of the project. **Devices**
+  is only for courses.
+- `/liascript/index.html?http://localhost:3000/README.md` shows the same course
+  without the bar, for example to embed it.
+- `Ctrl+P` (`Cmd+P`) prints the course. The print command in the menu of the
+  browser prints only the visible part, use the address without the bar for it.
+- The former address of the device preview, `/device?…`, still works and opens
+  the course with the devices folded out.
 
 ### `--open`
 
@@ -286,8 +301,8 @@ liascript-mcp -o -i ../LiaBooks
 
 ...
 📡 starting server
-   - local:           http://localhost:3000/liascript/index.html?http://localhost:3000/README.md
-   - on your network: http://192.168.2.114:3000/liascript/index.html?http://192.168.2.114:3000/README.md
+   - local:           http://localhost:3000/view?http://localhost:3000/README.md
+   - on your network: http://192.168.2.114:3000/view?http://192.168.2.114:3000/README.md
 ✨ hit Ctrl-c to close the server
 🚨 error => listen EADDRINUSE: address already in use :::3000
 ```
@@ -300,8 +315,8 @@ liascript-mcp --port 3001 -o -i ../LiaBooks
 
 ...
 📡 starting server
-   - local:           http://localhost:3001/liascript/index.html?http://localhost:3001/README.md
-   - on your network: http://192.168.2.114:3001/liascript/index.html?http://192.168.2.114:3001/README.md
+   - local:           http://localhost:3001/view?http://localhost:3001/README.md
+   - on your network: http://192.168.2.114:3001/view?http://192.168.2.114:3001/README.md
 ✨ hit Ctrl-c to close the server
 ```
 

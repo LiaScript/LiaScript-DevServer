@@ -4,6 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LiaScript-DevServer</title>
+    {{#if bar}}
+    <script>
+      // the listing in a tab opens below the bar, see views/view.html
+      if (window === window.top) location.replace('/view?' + location.pathname)
+    </script>
+    {{/if}}
 </head>
 <body data-listing>
     <div style="width: 100%; max-width: 800px; margin: auto; padding: 30px;">
