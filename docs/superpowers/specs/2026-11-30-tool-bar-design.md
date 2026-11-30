@@ -122,6 +122,9 @@ Erst nach dem Merge von main in mcp. Das Verhalten der vorhandenen Funktionen bl
 - **Shell ohne `--mcp`:** `chat.html` wird dann nicht ausgeliefert. Dieser Modus nutzt deshalb `view.html` und verhält
   sich wie main, mit denselben Einstiegen. Nur die Hosts kommen aus `originOf()`.
 - **`--share`:** Alle Pfade beider Shells funktionieren auch mit `BASE`, denn `--share` gibt es mit und ohne `--mcp`.
+- **Immer sichtbar (Wunsch des Nutzers vom 2026-11-30):** Die Leiste bleibt in jeder Ansicht stehen, auch bei offenem
+  Chat und auf schmalen Bildschirmen in der Chatansicht. Wer die Leiste benutzt, schließt damit nicht den Chat. Nur
+  der Chat-Knopf öffnet und schließt ihn.
 - **Leiste:** Über die ganze Breite, vor `#course`. Nach „Devices“ folgen „Web page“, „Phone“ und der Chat-Knopf. Die
   Gerätezeile ändert wie auf main die Größe von `#course`, statt die Geräteseite in den Frame zu laden. `isPlayer()`,
   `accent()`, `localize()` und `agent.js` finden deshalb weiter den Kurs direkt im Frame. Bei Dateiliste oder Webseite
@@ -140,12 +143,13 @@ Erst nach dem Merge von main in mcp. Das Verhalten der vorhandenen Funktionen bl
   schwebende lässt sich nicht über sie schieben (`clamp()`, Größenänderung, Höhenberechnung von `#panel`).
 - **Chat-Panel:** `#browse`, `#files`, `#home` und `#phone` entfallen dort. Sitzungen, Agenten, neuer Chat, Vorlesen und
   Andocken bleiben.
-- **Unter 768 px mit `--mcp`:** In der Kursansicht steht oben die kurze Leiste mit Haus, Dateiname, „Web page“ und
-  „Phone“ (wenn angeboten), ohne „Devices“ und Chat-Knopf. Ein gespeichertes Gerät wird hier nicht angewendet. Auch ein
-  schmales Fenster auf dem eigenen Rechner kann so das Teilen starten und beenden. In der Chatansicht ist die Leiste
-  ausgeblendet, `#share` öffnet sich dort trotzdem, wenn der Server es anzeigen will. Es lässt sich dort schließen und
-  enthält wie heute „Stop sharing“. Wieder öffnen lässt es sich in der Kursansicht. Die untere Leiste „Course | Chat“
-  bleibt. Die Höhe von `#course` zieht beide Leisten ab **(Vorschlag, dafür gibt es noch keinen Entwurf)**.
+- **Unter 768 px mit `--mcp`:** In der Kurs- und in der Chatansicht steht oben die kurze Leiste mit Haus, Dateiname,
+  „Web page“ und „Phone“ (wenn angeboten), ohne „Devices“ und Chat-Knopf. Ein gespeichertes Gerät wird hier nicht
+  angewendet. Auch ein schmales Fenster auf dem eigenen Rechner kann so in beiden Ansichten das Teilen starten und
+  beenden. Kurs und Chat wechseln sich hier auf dem ganzen Bildschirm ab. **Offen für den mcp-Plan:** Haus, Pfad und
+  „Web page“ laden den Frame, der in der Chatansicht nicht zu sehen ist. Vorschlag: Sie wechseln zur Kursansicht, und
+  der Chat bleibt über die untere Leiste erreichbar. Die untere Leiste „Course | Chat“ bleibt. Die Höhen von `#course`
+  und `#chat` ziehen beide Leisten ab **(Vorschlag, dafür gibt es noch keinen Entwurf)**.
 - **Sprache:** Neue Texte laufen über `tr()` und bekommen eine deutsche Übersetzung. Auf main bleibt die Oberfläche
   englisch.
 - **Auslieferung:** Neue Dateien kommen in die Route für die Dateien der Shell in `src/lib.ts`.
