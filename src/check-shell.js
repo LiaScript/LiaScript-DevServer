@@ -25,7 +25,13 @@ function write(file, text) {
 }
 write('README.md', '<!--\nauthor: Test\nlanguage: en\n-->\n\n# Start\n\nOne\n\n## Two\n\nTwo\n\n## Three\n\nThree\n')
 write('unit-2/respiration.md', '# Respiration\n\nOne\n\n## In the cell\n\nTwo\n')
-write('unit-2/links.md', '# Links\n\n[pdf](a.pdf) [course](respiration.md)\n')
+write('unit-2/links.md', '# Links\n\n[pdf](a.pdf) [linked](linked.pdf) [app](app/index.html) [course](respiration.md)\n')
+write('unit-2/app/index.html', `<!doctype html><link rel="stylesheet" href="style.css"><p>App</p>
+  <script type="module" src="main.mjs"></script>`)
+write('unit-2/app/style.css', 'p { color: rgb(1, 2, 3) }')
+write('unit-2/app/main.mjs', `window.notes = await (await fetch('notes.md')).text()`)
+write('unit-2/app/notes.md', '# Notes')
+fs.symlinkSync('a.pdf', path.join(PROJECT, 'unit-2/linked.pdf'))
 write('unit-2/notes.txt', 'notes')
 write('unit-2/dot.png', Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
@@ -358,6 +364,26 @@ sections.files = async () => {
   assert.strictEqual(p.context().pages().length, 1)
   await p.goBack()
   await at(p, links, 'Project folder/unit-2/links.md')
+  // the same for a symbolic link to a file
+  const [linked] = await Promise.all([
+    p.waitForResponse((r) => r.url().endsWith('/home/unit-2/linked.pdf')),
+    p.frameLocator('#course').locator('a[href$="linked.pdf"]').click(),
+  ])
+  assert.match(linked.headers()['content-type'], /application\/pdf/)
+  await at(p, '?/home/unit-2/linked.pdf', 'Project folder/unit-2/linked.pdf')
+  await p.goBack()
+  await at(p, links, 'Project folder/unit-2/links.md')
+
+  // an HTML page opens in a tab, its own files come as they are
+  const [app] = await Promise.all([
+    p.context().waitForEvent('page', { timeout: 5000 }),
+    p.frameLocator('#course').locator('a[href$="app/index.html"]').click(),
+  ])
+  await app.waitForFunction(() => window.notes !== undefined, null, { timeout: 5000 })
+  assert.strictEqual(new URL(app.url()).pathname, '/unit-2/app/index.html')
+  assert.strictEqual(await app.evaluate(() => window.notes), '# Notes')
+  assert.strictEqual(await app.evaluate(() => getComputedStyle(document.querySelector('p')).color), 'rgb(1, 2, 3)')
+  await app.close()
 
   // a frame that cannot be read (the PDF viewer of Firefox): the click tells
   // the file, and after F5 the address. The agent hears of it too.

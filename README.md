@@ -246,9 +246,9 @@ it also has the agent, web pages and the link for a phone, see
   is only for courses.
 - Links of a course to other files of the project, such as a PDF or an image,
   open below the bar, the back button leads back to the course. `Ctrl` + click
-  (`Cmd` + click) opens them in a new tab. Links to other courses work as
-  before, and so do links to websites: without `--mcp` in a new tab, with `--mcp`
-  see [Web pages](#web-pages).
+  (`Cmd` + click) opens them in a new tab. Links to HTML pages and other
+  courses work as before, and so do links to websites: without `--mcp` in a new
+  tab, with `--mcp` see [Web pages](#web-pages).
 - `/liascript/index.html?http://localhost:3000/README.md` shows the same course
   without the bar, for example to embed it.
 - `Ctrl+P` (`Cmd+P`) prints the course. The print command in the menu of the
