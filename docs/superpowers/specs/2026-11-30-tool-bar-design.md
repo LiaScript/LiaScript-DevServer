@@ -46,7 +46,7 @@ Markierung: **(Vorschlag)** kennzeichnet Punkte, die nicht vom Nutzer kamen. Er 
 | Ansatz | Für | Gegen |
 |---|---|---|
 | A: Lasche „Tools“ am linken Rand | klein, auf main kein Frame nötig | ein Klick mehr, nur 28 px breit |
-| **B: feste Leiste über dem Kurs (gewählt)** | immer sichtbar, eigener Platz, verdeckt nichts | 48 px weniger Höhe, auf main kommt der Kurs in einen Frame |
+| **B: feste Leiste über dem Kurs (gewählt)** | immer sichtbar, eigener Platz, verdeckt nichts | weniger Höhe (zuerst 48 px, jetzt 36 oder 32 px), auf main kommt der Kurs in einen Frame |
 
 Der Nutzer hat B gewählt. Empfohlen war A. Den Knopf nur in eine andere Ecke zu schieben scheidet aus: Auf schmalen
 Bildschirmen nutzt LiaScript alle vier Ecken.
@@ -86,9 +86,15 @@ abhängt. Dort wird nur die ausgegebene Adresse korrigiert (`home.replace(…)`)
 Unter 768 px zeigt die Leiste nur Haus, Dateiname und Geräte-Symbol. Der Dateiname ist dann der Link zum Ordner, bei
 einem fremden Kurs steht dort „Project folder“ als Link.
 
-**Dateiliste.** Die Links der Leiste verlassen die Shell, `/home` bleibt auf main eine eigene Seite. So landet keine
-Shell in der Shell. Die Liste hat schon ein Haus (nach `/home`) und Links zu den Ordnern. Dazu kommt ein Textlink
-„Back to the start of the course“ auf `/start`, aber nur, wenn `--input` eine Datei ist.
+**Dateiliste und Dateien (Wunsch des Nutzers vom 2026-11-30, ersetzt die frühere eigene Seite).** Listen, Bilder, PDFs
+und andere Dateien öffnen im Frame unter der Leiste, unter `/view?/home/…` wie auf mcp. Haus und Pfad laden ebenfalls
+in den Frame. Öffnet ein Tab `/home/…` direkt (`Sec-Fetch-Dest: document`), leitet der Server zur Shell um. Ein Frame
+und andere Clients bekommen Liste oder Datei ohne Leiste. Über HTTP im Netzwerk fehlt der Header, dort leitet ein
+Skript in der Liste um, eine direkt geöffnete Datei bleibt ohne Leiste. Shell in der Shell verhindert die Prüfung auf
+einen Frame am Anfang von `view.html`. Der Link zum Startkurs in der Liste entfällt, das Haus ist immer da. Bei Listen
+und Dateien ist „Devices“ deaktiviert, ohne die Auswahl zu ändern (`setEnabled` in `device.js`). Firefox lässt die
+Adresse seines PDF-Betrachters nicht lesen, deshalb merkt sich die Shell den Klick in der Liste. Nach Vorwärts zu
+einem PDF zeigt die Leiste dort noch den Ordner (bekannte Einschränkung). Mit `--test` bleibt `/home` ohne Leiste.
 
 **Adresse und Titel.** Die Shell übernimmt Kurs-URL (`?…`), Folie (`#…`) und Titel aus dem Frame in ihre eigene Adresse
 und ihren Titel. LiaScript wechselt die Folien mit `history.pushState`, was kein Ereignis auslöst. Die Shell hängt sich
@@ -124,7 +130,9 @@ Erst nach dem Merge von main in mcp. Das Verhalten der vorhandenen Funktionen bl
 - **`--share`:** Alle Pfade beider Shells funktionieren auch mit `BASE`, denn `--share` gibt es mit und ohne `--mcp`.
 - **Immer sichtbar (Wunsch des Nutzers vom 2026-11-30):** Die Leiste bleibt in jeder Ansicht stehen, auch bei offenem
   Chat und auf schmalen Bildschirmen in der Chatansicht. Wer die Leiste benutzt, schließt damit nicht den Chat. Nur
-  der Chat-Knopf öffnet und schließt ihn.
+  der Chat-Knopf öffnet und schließt ihn. Mit `--mcp` ist so auch der Agent bei Dateilisten, Bildern und PDFs immer zu
+  sehen, geschlossen als Chat-Knopf. Öffnet ein Tab eine Datei aus `/home/…` direkt, leitet der Server dafür wie schon
+  bei Ordnern zu `chat.html?/home/…` um, außer bei Kursen (`.md`).
 - **Leiste:** Über die ganze Breite, vor `#course`. Nach „Devices“ folgen „Web page“, „Phone“ und der Chat-Knopf. Die
   Gerätezeile ändert wie auf main die Größe von `#course`, statt die Geräteseite in den Frame zu laden. `isPlayer()`,
   `accent()`, `localize()` und `agent.js` finden deshalb weiter den Kurs direkt im Frame. Bei Dateiliste oder Webseite
@@ -156,10 +164,14 @@ Erst nach dem Merge von main in mcp. Das Verhalten der vorhandenen Funktionen bl
 
 ## Aussehen
 
-Grundlage sind Zeile B der Entwürfe und das LiaScript Design System: 48 px hoch, Hintergrund `surface`, untere Linie
-`border`, Text `ink`, Links `brand`, Linien-Icons mit 2 px Strich, Klickflächen mindestens 44 px, sichtbarer Fokus,
+Grundlage sind Zeile B der Entwürfe, für die Größe C1 und C2, und das LiaScript Design System: Hintergrund `surface`, untere Linie
+`border`, Text `ink`, Links `brand`, Linien-Icons mit 2 px Strich, sichtbarer Fokus,
 `aria-label` für Knöpfe ohne Text. Diese Punkte weichen vom Entwurf ab oder fehlen darin:
 
+- **Kompakt (Wahl des Nutzers vom 2026-11-30, für main und mcp):** Ab 768 px gilt C1: 36 px hoch mit Beschriftungen,
+  „Devices“ öffnet eine zweite Zeile mit 36 px. Darunter gilt C2: immer eine Zeile mit 32 px und nur Icons, „Devices“
+  ersetzt den Pfad, und die Geräteauswahl lässt sich seitlich wischen. Die Knöpfe sind damit niedriger als die 44 px
+  des Design Systems (24 bis 35 px), das ist eine bewusste Ausnahme. Haus und „Devices“ bleiben mobil 44 px breit.
 - **Schriften:** Es werden keine Schriften aus dem Netz geladen, weil der DevServer offline funktionieren muss und die
   Chat-Shell fremde Quellen sperrt. Die Leiste nutzt `system-ui` auf main und die vorhandene Schrift der Shell auf mcp.
 - **Dunkel:** mcp folgt wie der Chat dem Hell-/Dunkel-Modus von LiaScript (dunkle Werte aus dem Design System). main

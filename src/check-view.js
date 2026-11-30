@@ -26,6 +26,16 @@ write('Kurs 1/übung.md', '# Übung\n\nEins\n')
 const LONG = 'a-long-folder-name/'.repeat(9) + 'a-very-long-file-name-for-a-course.md'
 write(LONG, '# Long\n\nOne\n')
 
+write('pics/dot.png', Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+write('pics/sheet.pdf', `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj
+trailer<</Root 1 0 R>>
+%%EOF
+`)
+
 const servers = []
 
 function freePort() {
@@ -125,7 +135,6 @@ sections.server = async () => {
   const list = (await at('/home/unit-2')).body
   assert.ok(list.includes(`http://${other}/home/unit-2/respiration.md`))
   assert.ok(!list.includes('localhost'))
-  assert.match(list, /<a [^>]*href=["']\/start["'][^>]*>\s*Back to the start of the course\s*<\/a>/)
 
   const lan = /on your network:\s+(\S+)/.exec(file.log())[1]
   const host = new URL(lan).host
@@ -134,7 +143,6 @@ sections.server = async () => {
 
   const folder = await serve('.')
   assert.strictEqual((await get(folder.origin + '/start')).location, '/home')
-  assert.ok(!(await get(folder.origin + '/home')).body.includes('Back to the start of the course'))
   assert.match(folder.log(), new RegExp(`local:\\s+http://localhost:${folder.port}\\n`))
 
   const test = await serve('README.md', '--test')
@@ -149,7 +157,18 @@ sections.server = async () => {
     (await get(test.origin + '/home/README.md', { Host: `127.0.0.1:${test.port}` })).location,
     `${online}http://localhost:${test.port}//README.md`,
   )
-  assert.ok(!(await get(test.origin + '/home')).body.includes('Back to the start of the course'))
+
+  // a tab gets listings and files below the bar, a frame and others as they are
+  const tab = { 'Sec-Fetch-Dest': 'document' }
+  for (const p of ['/home', '/home/unit-2', '/home/pics/dot.png', '/home/pics/sheet.pdf', '/home/Kurs%201']) {
+    assert.strictEqual((await get(file.origin + p, tab)).location, '/view?' + p)
+    for (const headers of [{ 'Sec-Fetch-Dest': 'iframe' }, {}])
+      assert.strictEqual((await get(file.origin + p, headers)).status, 200, p)
+  }
+  // --test has no bar
+  const bare = await get(test.origin + '/home', tab)
+  assert.strictEqual(bare.status, 200)
+  assert.ok(!bare.body.includes('/view'))
 }
 
 sections.devices = async () => {
@@ -171,7 +190,7 @@ sections.devices = async () => {
   const old = await openPage(s.origin + '/view' + q, {
     init: `localStorage.setItem('${KEY}', JSON.stringify({ device: 'iphone', zoom: 'fit', scaling: 1 }))`,
   })
-  assert.deepStrictEqual(await full(old), [0, 48, 1280, 752])
+  assert.deepStrictEqual(await full(old), [0, 36, 1280, 764])
   assert.strictEqual(await old.isVisible('#row'), false)
 
   // open: the saved device, without a reload; closed: the whole window again
@@ -184,7 +203,7 @@ sections.devices = async () => {
   assert.strictEqual(await course(old).evaluate(() => innerWidth), 820)
   assert.strictEqual(await old.evaluate((k) => JSON.parse(localStorage.getItem(k)).open, KEY), true)
   await old.click('#devices')
-  assert.deepStrictEqual(await full(old), [0, 48, 1280, 752])
+  assert.deepStrictEqual(await full(old), [0, 36, 1280, 764])
   assert.strictEqual(await course(old).evaluate(() => window.kept), true)
 
   // the old address: row open, slide kept, marker gone
@@ -235,7 +254,8 @@ sections.path = async () => {
   assert.strictEqual((await links(p))[1][0], 'Kurs 1')
   assert.strictEqual((await p.textContent('#path .file')).trim(), 'übung.md')
   await p.click('#path a:has-text("Kurs 1")')
-  await p.waitForSelector('a:has-text("übung.md")')
+  await p.frameLocator('#frame').locator('a:has-text("übung.md")').waitFor()
+  assert.strictEqual(p.url(), s.origin + '/view?/home/Kurs%201')
 
   // narrow: the file name is the link to its folder
   p = await view('unit-2/respiration.md', { width: 390, height: 844 })
@@ -311,7 +331,7 @@ sections.path = async () => {
 
   // to the files and back: course and slide are there again
   await p.click('#path a')
-  await p.waitForURL(/\/home$/)
+  await p.waitForURL(/\/view\?\/home$/)
   await p.goBack()
   await p.waitForFunction(() => document.querySelector('#frame')?.contentWindow.location.hash === '#2')
 
@@ -363,8 +383,8 @@ sections.entries = async () => {
 
   // from the listing into the view and, with the house, back to the first course
   await p.click('#path a')
-  await p.click('a:has-text("unit-2")')
-  await p.click('a:has-text("respiration.md")')
+  await course(p).click('a:has-text("unit-2")')
+  await course(p).click('a:has-text("respiration.md")')
   await p.waitForURL(`${s.origin}/view?${s.origin}/unit-2/respiration.md*`)
   await p.click('#start')
   await p.waitForURL(`${s.origin}/view?${s.origin}/README.md*`)
@@ -411,7 +431,7 @@ sections.arrows = async () => {
     for (const mode of ['Textbook', 'Presentation', 'Slides'])
       for (const toc of [true, false]) {
         const init = `localStorage.setItem('settings', ${JSON.stringify(JSON.stringify({ ...settings, mode, table_of_contents: toc }))})`
-        const bare = await openPage(`${s.origin}/liascript/index.html${q}`, { width, height: 752, init })
+        const bare = await openPage(`${s.origin}/liascript/index.html${q}`, { width, height: 800 - (width < 768 ? 32 : 36), init })
         const view = await openPage(`${s.origin}/view${q}`, { width, height: 800, init })
         // without this every mode may silently be the same one
         for (const f of [bare, course(view)]) {
@@ -419,6 +439,7 @@ sections.arrows = async () => {
           assert.ok(canvas.includes('lia-mode--' + mode.toLowerCase()), `${width} ${mode}: ${canvas}`)
           if (width >= 768) assert.ok(canvas.includes(toc ? 'lia-toc--visible' : 'lia-toc--hidden'), `${width} ${toc}: ${canvas}`)
         }
+        assert.strictEqual(await bare.evaluate(() => innerHeight), await course(view).evaluate(() => innerHeight))
         for (const hidden of [false, true]) {
           for (const f of [bare, course(view)]) {
             if (hidden)
@@ -509,6 +530,157 @@ sections.shell = async () => {
       return e.defaultPrevented
     })
     assert.strictEqual(prevented, true)
+  }
+}
+
+// listings, images and PDFs below the bar
+sections.files = async () => {
+  const s = await serve('README.md')
+  const KEY = 'liascript-devserver:previewDevice'
+  const saved = JSON.stringify({ open: true, device: 'tablet', landscape: false, zoom: 'fit', scaling: 1 })
+  const p = await newPage()
+  const at = (search, file) => p.waitForFunction(([search, file]) => {
+    const el = document.querySelector('#path .file')
+    return location.search === search && (el ? el.textContent.trim() : '') === file
+  }, [search, file], { timeout: 5000 })
+  // no device for them, but the choice for the courses stays
+  const noDevice = async () => {
+    assert.strictEqual(await p.isDisabled('#devices'), true)
+    assert.strictEqual(await p.isVisible('#row'), false)
+    assert.deepStrictEqual(await p.evaluate(() => {
+      const f = document.querySelector('#frame').getBoundingClientRect()
+      return [f.left, f.top, f.width, f.height].map(Math.round)
+    }), [0, 36, 1280, 764])
+    assert.strictEqual(await p.evaluate((key) => localStorage.getItem(key), KEY), saved)
+  }
+
+  await p.goto(s.origin + '/home')
+  await p.evaluate(([key, value]) => localStorage.setItem(key, value), [KEY, saved])
+  await p.reload()
+  await at('?/home', '')
+  await noDevice()
+  await p.evaluate(() => (window.shell = true)) // the page itself never reloads
+
+  await course(p).click('a:has-text("pics")')
+  await at('?/home/pics', 'pics')
+  await course(p).click('a:has-text("dot.png")')
+  await at('?/home/pics/dot.png', 'dot.png')
+  await course(p).waitForFunction(() => document.images[0] && document.images[0].naturalWidth === 1)
+  assert.match(await p.title(), /dot\.png/)
+  await noDevice()
+
+  // the folder in the bar, a PDF with a title of its own, back
+  await p.click('#path a:has-text("pics")')
+  await at('?/home/pics', 'pics')
+  await course(p).click('a:has-text("sheet.pdf")')
+  await at('?/home/pics/sheet.pdf', 'sheet.pdf')
+  assert.strictEqual(await p.title(), 'sheet.pdf')
+  await noDevice()
+  await p.goBack()
+  await at('?/home/pics', 'pics')
+
+  // the house: the first course, with its device
+  await p.click('#start')
+  await p.waitForFunction((search) => location.search === search, `?${s.origin}/README.md`)
+  await p.frameLocator('#frame').locator('#lia-btn-prev').waitFor({ state: 'attached' })
+  assert.strictEqual(await p.isDisabled('#devices'), false)
+  assert.strictEqual(await p.isVisible('#row'), true)
+  assert.strictEqual(await course(p).evaluate(() => innerWidth), 820)
+  assert.strictEqual(await p.evaluate(() => window.shell), true)
+
+  // F5 and a link of its own to a file
+  await p.goto(s.origin + '/home/pics/dot.png')
+  await at('?/home/pics/dot.png', 'dot.png')
+  await p.reload()
+  await course(p).waitForFunction(() => document.images[0] && document.images[0].naturalWidth === 1)
+  await at('?/home/pics/dot.png', 'dot.png')
+  await noDevice()
+
+  // http in the network: the browser does not tell that it is a tab
+  const lan = await newPage()
+  await lan.route((url) => url.pathname === '/home/pics', async (route) => {
+    const headers = { ...(await route.request().allHeaders()) }
+    delete headers['sec-fetch-dest']
+    await route.fulfill({ response: await route.fetch({ headers, maxRedirects: 0 }) })
+  })
+  await lan.goto(s.origin + '/home/pics')
+  await lan.waitForURL(s.origin + '/view?/home/pics')
+  await lan.frameLocator('#frame').locator('a:has-text("dot.png")').waitFor()
+
+  // narrow: up to the folder of the file
+  const narrow = await newPage({ width: 390, height: 844 })
+  await narrow.goto(s.origin + '/home/pics/dot.png')
+  assert.strictEqual(await narrow.$eval('#path .folder', (a) => a.textContent + ' ' + a.pathname), 'dot.png /home/pics')
+
+  // no bar in the bar
+  await narrow.evaluate(() => (document.querySelector('#frame').src = '/view?/home/pics'))
+  await narrow.waitForFunction(() => document.querySelector('#frame').contentWindow.location.pathname === '/home/pics')
+  assert.strictEqual((await course(narrow).$$('#devices')).length, 0)
+
+  // where the frame cannot be read (the PDF viewer of Firefox), the click tells
+  // the file: a page of another origin stands for it here
+  const closed = await newPage()
+  await closed.route((url) => url.pathname === '/home/pics/sheet.pdf', (route) =>
+    route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': 'sandbox' }, body: 'PDF' }))
+  await closed.goto(s.origin + '/home/pics')
+  await course(closed).click('a:has-text("sheet.pdf")')
+  await closed.waitForFunction(() => location.search === '?/home/pics/sheet.pdf', null, { timeout: 5000 })
+  assert.strictEqual((await closed.textContent('#path .file')).trim(), 'sheet.pdf')
+  assert.strictEqual(await closed.title(), 'sheet.pdf')
+}
+
+// the size of the bar: two lines with names on a wide screen, one line of
+// icons on a phone
+sections.compact = async () => {
+  const s = await serve('README.md')
+  const url = `${s.origin}/view?${s.origin}/unit-2/respiration.md`
+  const look = (p) => p.evaluate(() => {
+    const box = (name) => document.querySelector(name).getBoundingClientRect()
+    return {
+      top: Math.round(box('#frame').top),
+      name: document.querySelector('#devices span').getClientRects().length > 0,
+      path: document.querySelector('#path').getClientRects().length > 0,
+      over: document.documentElement.scrollWidth > innerWidth,
+      // the controls of the devices: below the button, or left of it in its line
+      row: box('#row').height === 0 ? '' : box('#row').top >= box('#devices').bottom ? 'below' : box('#row').right <= box('#devices').left ? 'left' : 'over',
+    }
+  })
+  // no device, so the frame starts right below the bar
+  const responsive = `localStorage.setItem('liascript-devserver:previewDevice', JSON.stringify({ device: 'responsive' }))`
+
+  for (const width of [768, 1280]) {
+    const p = await openPage(url, { width, init: responsive })
+    assert.deepStrictEqual(await look(p), { top: 36, name: true, path: true, over: false, row: '' })
+    await p.click('#devices')
+    assert.deepStrictEqual(await look(p), { top: 72, name: true, path: true, over: false, row: 'below' })
+    const fits = await p.evaluate(() => {
+      const row = document.querySelector('#row')
+      return row.scrollWidth <= row.clientWidth
+    })
+    assert.ok(fits, width + ': all controls are visible')
+  }
+
+  for (const width of [320, 390, 767]) {
+    const p = await openPage(url, { width, height: 844, init: responsive })
+    assert.deepStrictEqual(await look(p), { top: 32, name: false, path: true, over: false, row: '' })
+    await p.click('#devices')
+    assert.deepStrictEqual(await look(p), { top: 32, name: false, path: false, over: false, row: 'left' })
+    // every control can be reached, with the keyboard right after the button
+    for (const id of ['device', 'rotate', 'fit', 'actual', 'scaling']) {
+      const seen = await p.evaluate((id) => {
+        const el = document.getElementById(id)
+        el.disabled = false // the window itself has no fit or scaling
+        el.scrollIntoView({ inline: 'nearest' })
+        const r = el.getBoundingClientRect()
+        return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el
+      }, id)
+      assert.ok(seen, `${width}: ${id}`)
+    }
+    await p.focus('#devices')
+    await p.keyboard.press('Tab')
+    assert.strictEqual(await p.evaluate(() => document.activeElement.id), 'device')
+    await p.click('#devices')
+    assert.deepStrictEqual(await look(p), { top: 32, name: false, path: true, over: false, row: '' })
   }
 }
 

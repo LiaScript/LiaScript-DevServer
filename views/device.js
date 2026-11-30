@@ -3,6 +3,8 @@
 // shell with other ids can use it as well:
 // {button, row, device, rotate, fit, actual, scaling, size, stage, holder, frame}
 // Folded in, the frame fills the stage and the chosen device is only kept.
+// setEnabled(false) does the same for pages that are no course, the row opens
+// again with the next course. It saves nothing.
 window.devicePreview = function (el) {
   // same presets as LiveEdit (src/ts/previewDevices.ts), sizes in CSS pixels
   const DEVICES = [
@@ -46,12 +48,16 @@ window.devicePreview = function (el) {
   }
   for (const s of SCALINGS) el.scaling.add(new Option(`Scaling ${s * 100} %`, s))
 
+  let enabled = true
+
   function layout() {
     const d = DEVICES.find((x) => x.id === state.device)
+    const open = enabled && state.open
     const { holder, frame, stage } = el
-    el.button.setAttribute('aria-expanded', state.open)
+    el.button.disabled = !enabled
+    el.button.setAttribute('aria-expanded', open)
     // before the stage is measured, the row takes its height
-    el.row.hidden = !state.open
+    el.row.hidden = !open
     el.device.value = d.id
     el.scaling.value = state.scaling
     el.rotate.disabled = !d.rotatable
@@ -60,7 +66,7 @@ window.devicePreview = function (el) {
     el.actual.setAttribute('aria-pressed', state.zoom === '100')
     for (const control of [el.scaling, el.fit, el.actual]) control.disabled = !d.w
 
-    const sized = state.open && !!d.w
+    const sized = open && !!d.w
     holder.classList.toggle('device', sized)
     stage.classList.toggle('scroll', sized && state.zoom === '100')
     if (!sized) {
@@ -95,6 +101,12 @@ window.devicePreview = function (el) {
     update({ open })
   }
 
+  function setEnabled(on) {
+    if (on === enabled) return
+    enabled = on
+    layout()
+  }
+
   el.button.onclick = () => setOpen(!state.open)
   el.device.onchange = (e) => update({ device: e.target.value })
   el.scaling.onchange = (e) => update({ scaling: Number(e.target.value) })
@@ -106,5 +118,5 @@ window.devicePreview = function (el) {
   new ResizeObserver(layout).observe(el.stage)
   layout()
 
-  return { setOpen, layout }
+  return { setOpen, setEnabled, layout }
 }

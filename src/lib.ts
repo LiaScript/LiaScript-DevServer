@@ -191,6 +191,22 @@ export async function start(
 
     const stats = fs.lstatSync(currentPath)
 
+    // A tab shows listings and files below the bar, the frame of the view and
+    // every other client get them as they are. A course has its own address.
+    // Over http in the network browsers do not send this header, there the
+    // script of the layout opens the view.
+    res.vary('Sec-Fetch-Dest')
+    const isCourse =
+      stats.isFile() && req.params[0].toLocaleLowerCase().endsWith('.md')
+    if (
+      !testOnline &&
+      !isCourse &&
+      req.headers['sec-fetch-dest'] === 'document'
+    ) {
+      res.redirect('/view?' + req.path)
+      return
+    }
+
     // Is it a directory?
     if (stats.isDirectory()) {
       const files = fs.readdirSync(currentPath).filter((e: string) => {
@@ -210,7 +226,7 @@ export async function start(
 
       res.render('main', {
         layout: 'index',
-        start: !!project.readme && !testOnline,
+        bar: !testOnline,
         path: paths,
         file: files
           .map((file: string) => {
@@ -249,7 +265,7 @@ export async function start(
           ),
       })
     } else if (stats.isFile()) {
-      if (req.params[0].toLocaleLowerCase().endsWith('.md')) {
+      if (isCourse) {
         if (testOnline) {
           res.redirect(
             `https://LiaScript.github.io/course/?http://${hostname}:${port}/${req.params[0]}`,

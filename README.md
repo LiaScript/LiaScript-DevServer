@@ -154,6 +154,8 @@ The bar above the course does not cover anything of it:
 - It shows the way back to the start of the course (the house), the folders of
   the current file as links to their files, and **Devices**, which folds out a
   preview on phones, tablets, monitors and beamers.
+- It stays when you open a folder, an image or a PDF of the project. **Devices**
+  is only for courses.
 - `/liascript/index.html?http://localhost:3000/README.md` shows the same course
   without the bar, for example to embed it.
 - `Ctrl+P` (`Cmd+P`) prints the course. The print command in the menu of the
