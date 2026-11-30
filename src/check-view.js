@@ -165,6 +165,25 @@ sections.server = async () => {
     for (const headers of [{ 'Sec-Fetch-Dest': 'iframe' }, {}])
       assert.strictEqual((await get(file.origin + p, headers)).status, 200, p)
   }
+  // a link to a file is the file, as without /home, one to a folder stays
+  // closed, and what does not exist is not found
+  fs.symlinkSync('sheet.pdf', path.join(PROJECT, 'pics/linked.pdf'))
+  fs.symlinkSync('missing.pdf', path.join(PROJECT, 'pics/broken.pdf'))
+  fs.symlinkSync('../unit-2', path.join(PROJECT, 'pics/linked-folder'))
+  for (const p of ['/pics/linked.pdf', '/home/pics/linked.pdf']) {
+    const linked = await get(file.origin + p)
+    assert.strictEqual(linked.status, 200, p)
+    assert.ok(linked.body.startsWith('%PDF'), p)
+  }
+  assert.ok(!(await get(file.origin + '/home/pics/linked-folder')).body.includes('respiration.md'))
+  for (const p of ['/home/pics/gone.pdf', '/home/pics/broken.pdf', '/home/gone']) {
+    for (const headers of [tab, { 'Sec-Fetch-Dest': 'iframe' }]) {
+      const gone = await get(file.origin + p, headers)
+      assert.strictEqual(gone.status, 404, p)
+      assert.ok(!gone.body.includes(PROJECT), 'no paths of the server')
+    }
+  }
+
   // --test has no bar
   const bare = await get(test.origin + '/home', tab)
   assert.strictEqual(bare.status, 200)
@@ -632,7 +651,12 @@ sections.files = async () => {
 // links of a course to files of the project open below the bar
 sections.links = async () => {
   for (const name of ['a.pdf', 'b c.pdf']) write('unit-2/' + name, fs.readFileSync(path.join(PROJECT, 'pics/sheet.pdf')))
-  write('unit-2/links.md', '# Links\n\n[pdf](a.pdf) [space](b%20c.pdf) [course](respiration.md) [web](https://example.org/x.pdf)\n')
+  write('unit-2/links.md', '# Links\n\n[pdf](a.pdf) [space](b%20c.pdf) [course](respiration.md) [app](app/index.html) [web](https://example.org/x.pdf)\n')
+  write('unit-2/app/index.html', `<!doctype html><link rel="stylesheet" href="style.css"><p>App</p>
+    <script type="module" src="main.mjs"></script>`)
+  write('unit-2/app/style.css', 'p { color: rgb(1, 2, 3) }')
+  write('unit-2/app/main.mjs', `window.notes = await (await fetch('notes.md')).text()`)
+  write('unit-2/app/notes.md', '# Notes')
   const s = await serve('README.md')
   const url = `${s.origin}/view?${s.origin}/unit-2/links.md`
   const at = (p, search) => p.waitForFunction((search) => location.search === search, search, { timeout: 5000 })
@@ -665,6 +689,14 @@ sections.links = async () => {
   await tab.waitForTimeout(500)
   assert.strictEqual(new URL(tab.url()).search, `?${s.origin}/unit-2/links.md`)
 
+  // a page brings styles, scripts and other files of its own, which /home
+  // would change: it opens in a tab, as before
+  const [app] = await Promise.all([tab.context().waitForEvent('page'), course(tab).click('a[href$="app/index.html"]')])
+  await app.waitForFunction(() => window.notes !== undefined, null, { timeout: 5000 })
+  assert.strictEqual(new URL(app.url()).pathname, '/unit-2/app/index.html')
+  assert.strictEqual(await app.evaluate(() => window.notes), '# Notes')
+  assert.strictEqual(await app.evaluate(() => getComputedStyle(document.querySelector('p')).color), 'rgb(1, 2, 3)')
+
   // which links: a click on them, with the folder of --share too
   const found = await tab.evaluate(() => {
     const link = (href, base = '', event = {}, attributes = {}) => {
@@ -680,7 +712,7 @@ sections.links = async () => {
         link('/a.pdf', '', { ctrlKey: true }), link('/a.pdf', '', { shiftKey: true }),
         link('/a.pdf', '', { altKey: true }), link('/a.pdf', '', { metaKey: true }),
         link('/a.pdf', '', { button: 1 }), link('/a.pdf', '', { defaultPrevented: true }),
-        link('/a.pdf', '', {}, { download: 'a.pdf' }), link('/a.pdf', '', {}, { target: 'viewer' }), link('/a.md'), link('/a.MD'), link('/a.pdf?x=1'), link('/folder'),
+        link('/a.pdf', '', {}, { download: 'a.pdf' }), link('/a.pdf', '', {}, { target: 'viewer' }), link('/a.md'), link('/a.MD'), link('/a.html'), link('/a.HTM'), link('/a.xhtml'), link('/a.pdf?x=1'), link('/folder'),
         link('/liascript/index.html'), link('/home/a.pdf'), link('/web/a.pdf'),
         link('https://example.org/x.pdf'), link('/unit-2/a.pdf', '/share/tab-x'), link('/share/tab-xy/a.pdf', '/share/tab-x'),
         Bar.projectLink({ button: 0, target: document.body }, ''), Bar.projectLink({ button: 0, target: document }, ''),

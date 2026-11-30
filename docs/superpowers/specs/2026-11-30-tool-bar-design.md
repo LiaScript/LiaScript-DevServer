@@ -99,7 +99,8 @@ einem PDF zeigt die Leiste dort noch den Ordner (bekannte Einschränkung). Mit `
 
 **Links aus dem Kurs (vom Nutzer am 2026-11-30 freigegeben).** Links auf andere Dateien des Projekts öffnen im Frame,
 Zurück führt zum Kurs. Das gilt nur für einen einfachen Klick auf eine Datei mit Endung. Wie bisher bleiben: Klicks mit
-Strg, Umschalt, Alt oder Meta, `download`, Links mit eigenem Ziel-Frame oder mit `?`, Kurse (`.md`), andere Webseiten
+Strg, Umschalt, Alt oder Meta, `download`, Links mit eigenem Ziel-Frame oder mit `?`, Kurse (`.md`), HTML-Seiten (ihre
+eigenen Dateien kämen sonst auch aus `/home`, das Texte und Kurse anders ausliefert), andere Webseiten
 und Klicks, die der Kurs selbst behandelt. Andere Webseiten öffnen auf main weiter einen neuen Tab. Mit `--mcp` zeigt
 `agent.js` sie schon heute im Frame, außer mit `--proxy off`, und das bleibt so.
 

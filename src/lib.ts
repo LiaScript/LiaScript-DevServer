@@ -88,6 +88,20 @@ export function init(serverPath?: string, nodeModulesPath?: string) {
   )
 }
 
+// What is at a path of the project, null if nothing is. A link to a file is
+// that file, as in its address without /home. One to a folder stays a link, a
+// listing of it could show what is outside of the project.
+function statsOf(file: string): fs.Stats | null {
+  try {
+    const stats = fs.lstatSync(file)
+    if (!stats.isSymbolicLink()) return stats
+    const target = fs.statSync(file)
+    return target.isFile() ? target : stats
+  } catch (e) {
+    return null
+  }
+}
+
 export async function start(
   port?: number,
   hostname?: string,
@@ -189,7 +203,11 @@ export async function start(
   app.get('/home*', function (req: express.Request, res: express.Response) {
     const currentPath = project.path + '/' + req.params[0]
 
-    const stats = fs.lstatSync(currentPath)
+    const stats = statsOf(currentPath)
+    if (!stats) {
+      res.sendStatus(404)
+      return
+    }
 
     // A tab shows listings and files below the bar, the frame of the view and
     // every other client get them as they are. A course has its own address.

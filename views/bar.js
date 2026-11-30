@@ -73,8 +73,9 @@ window.Bar = (function () {
 
   // where a click on a link of a course leads if it is one to a file of the
   // project, '' if the browser should do as ever: for a new tab or a download,
-  // what the course handles itself, courses, and links with a query, which
-  // often are courses too
+  // what the course handles itself, courses, links with a query, which often
+  // are courses too, and HTML pages: their own files would come from /home as
+  // well, which shows text and courses instead of the files as they are
   function projectLink(event, base) {
     if (event.defaultPrevented || event.button) return ''
     if (event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return ''
@@ -85,7 +86,7 @@ window.Bar = (function () {
     if (!link.pathname.startsWith(base + '/')) return ''
     const parts = link.pathname.slice(base.length).split('/').filter(Boolean)
     const name = parts[parts.length - 1] || ''
-    if (ROUTES.includes(parts[0]) || !/.\.[^.]+$/.test(name) || /\.md$/i.test(name)) return ''
+    if (ROUTES.includes(parts[0]) || !/.\.[^.]+$/.test(name) || /\.(md|html?|xhtml)$/i.test(name)) return ''
     return base + '/home/' + parts.join('/') + link.hash
   }
 
