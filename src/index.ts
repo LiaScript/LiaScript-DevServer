@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 const argv = require('minimist')(process.argv.slice(2))
-import packageJson from '../package.json'
 
 // with --mcp stdout carries the MCP protocol, everything else goes to stderr
 if (argv.mcp) console.log = console.error
@@ -21,8 +20,9 @@ function liascript() {
 }
 
 if (argv.v || argv.version) {
-  console.log('DevServer:', packageJson.version.split('--')[0])
-  console.log('LiaScript:', packageJson.version.split('--')[1])
+  const [devserver, liascript = ''] = server.version.split('--')
+  console.log('DevServer:', devserver)
+  console.log('LiaScript:', liascript)
   process.exit()
 }
 

@@ -7,7 +7,7 @@ const fs = require('fs')
 const http = require('http')
 const os = require('os')
 const path = require('path')
-const { spawn } = require('child_process')
+const { execFileSync, spawn } = require('child_process')
 const vm = require('vm')
 
 const PORT = 3999
@@ -134,7 +134,21 @@ function die(error) {
   process.exit(1)
 }
 
+// both builds know the version, and the bundle takes nothing else of
+// package.json, above all not the contact for bugs
+function checkVersion() {
+  const { version, bugs } = require('../package.json')
+  assert.ok(!fs.readFileSync(ARGS[0], 'utf8').includes(bugs.email), 'package.json is in the bundle')
+  const run = (...args) => execFileSync(process.execPath, args, { encoding: 'utf8' })
+  const [server, liascript] = version.split('--')
+  assert.strictEqual(run(ARGS[0], '--version'), `DevServer: ${server}\nLiaScript: ${liascript}\n`)
+  const lib = JSON.stringify(path.join(ROOT, 'dist/lib'))
+  assert.strictEqual(run('-e', `console.log(require(${lib}).version); process.exit()`), version + '\n')
+}
+
 async function main() {
+  checkVersion()
+
   // --- handshake
   let msg = await rpc('initialize', { protocolVersion: '2026-07-28', capabilities: {} })
   assert.notStrictEqual(msg.result.protocolVersion, '2026-07-28', 'never negotiate 2026-07-28')

@@ -6,7 +6,6 @@ import * as http from 'http'
 import * as net from 'net'
 import * as os from 'os'
 import * as path from 'path'
-const packageJson = require('../package.json')
 import { EventEmitter } from 'events'
 
 import * as chats from './chats'
@@ -21,9 +20,23 @@ const open = require('open')
 const reload = require('reload')
 const chokidar = require('chokidar')
 
+// Read at runtime: parcel would put all of package.json into the bundle, also
+// for a fixed path in readFileSync. It cannot see this require (see share.ts).
+// Not in the try: there parcel takes 'module' for optional and leaves a name
+// that does not exist. A missing file costs only the version, not the server.
+function readVersion(): string {
+  const load = require('module').createRequire(__filename)
+  try {
+    return load('../package.json').version
+  } catch (e) {
+    return ''
+  }
+}
+export const version = readVersion()
+
 const app: express.Application = express()
 app.use(express.json())
-app.locals.version = packageJson.version
+app.locals.version = version
 
 var dirname = ''
 var node_modules
