@@ -36,7 +36,9 @@ Markierung: **(Vorschlag)** kennzeichnet Punkte, die nicht vom Nutzer kamen. Er 
 
 - Eingebettete Vorschauen, Skripte oder alte Lesezeichen auf `/liascript/index.html?…` zeigen plötzlich die Leiste.
 - Eine Leiste erscheint in der Leiste (Shell in der Shell).
-- F5, Zurück-Taste, Live-Reload oder Zeilensprung verlieren den Kurs oder die Folie.
+- F5, Zurück-Taste, Live-Reload oder Zeilensprung verlieren den Kurs oder die Folie. Bekannte Einschränkung, vom
+  Nutzer akzeptiert: In Firefox kann Zurück nach F5 den Kurs verlassen. Den iframe schon beim Laden der Seite mit
+  `src` zu schreiben oder `location.replace()` im Frame zu nutzen, half nicht. Mit `--mcp` ist es nicht geprüft.
 - Beim Wechsel des Geräts wird der Kurs neu geladen. Der iframe wird wie heute nur in der Größe geändert, nie
   verschoben.
 - Ein früher gewähltes Gerät (z. B. iPhone) ist nach dem Update sofort aktiv.
