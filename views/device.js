@@ -5,7 +5,9 @@
 // Folded in, the frame fills the stage and the chosen device is only kept.
 // setEnabled(false) does the same for pages that are no course, the row opens
 // again with the next course. It saves nothing.
-window.devicePreview = function (el) {
+// text translates the names in the menus, retranslate() after a change of the
+// language.
+window.devicePreview = function (el, text = (s) => s) {
   // same presets as LiveEdit (src/ts/previewDevices.ts), sizes in CSS pixels
   const DEVICES = [
     { id: 'responsive', name: 'Responsive (fill window)', w: 0, h: 0 },
@@ -35,18 +37,32 @@ window.devicePreview = function (el) {
   }
 
   // build the device and scaling menus
+  const labels = []
+  function label(target, key, make) {
+    labels.push(() => (target[key] = make()))
+    target[key] = make()
+  }
+  function retranslate() {
+    for (const update of labels) update()
+  }
+
   const groups = {}
   for (const d of DEVICES) {
-    const option = new Option(d.w ? `${d.name} (${d.w}×${d.h})` : d.name, d.id)
+    const option = new Option('', d.id)
+    label(option, 'text', () => (d.w ? `${d.name} (${d.w}×${d.h})` : text(d.name)))
     if (!d.group) { el.device.add(option); continue }
     if (!groups[d.group]) {
       groups[d.group] = document.createElement('optgroup')
-      groups[d.group].label = d.group
+      label(groups[d.group], 'label', () => text(d.group))
       el.device.add(groups[d.group])
     }
     groups[d.group].appendChild(option)
   }
-  for (const s of SCALINGS) el.scaling.add(new Option(`Scaling ${s * 100} %`, s))
+  for (const s of SCALINGS) {
+    const option = new Option('', s)
+    label(option, 'text', () => `${text('Scaling')} ${s * 100} %`)
+    el.scaling.add(option)
+  }
 
   let enabled = true
 
@@ -118,5 +134,5 @@ window.devicePreview = function (el) {
   new ResizeObserver(layout).observe(el.stage)
   layout()
 
-  return { setOpen, setEnabled, layout }
+  return { setOpen, setEnabled, layout, retranslate }
 }

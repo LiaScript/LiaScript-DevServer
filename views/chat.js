@@ -101,6 +101,22 @@ var TEXTS = {
     'Web address': 'Webadresse',
     'Back to the start of the course': 'Zurück zum Anfang des Kurses',
     'Files in this folder': 'Dateien in diesem Ordner',
+    Files: 'Dateien',
+    Devices: 'Geräte',
+    'Preview on different devices': 'Vorschau auf verschiedenen Geräten',
+    'Web page': 'Webseite',
+    Phone: 'Handy',
+    'Preview device': 'Gerät für die Vorschau',
+    'Rotate device': 'Gerät drehen',
+    Rotate: 'Drehen',
+    'Scale the device to fit the window': 'Das Gerät an das Fenster anpassen',
+    Fit: 'Anpassen',
+    'Show at actual size (scroll)': 'In Originalgröße zeigen (scrollen)',
+    'Display scaling inside the device': 'Skalierung der Anzeige im Gerät',
+    Phones: 'Handys',
+    'Desktop & beamer': 'Desktop & Beamer',
+    'Responsive (fill window)': 'Responsiv (ganzes Fenster)',
+    Scaling: 'Skalierung',
     'Open on a phone': 'Auf dem Handy öffnen',
     'Scan it with the phone: course and chat open there, you continue where you are.':
       'Mit dem Handy scannen: Kurs und Chat öffnen sich dort, es geht an derselben Stelle weiter.',
@@ -172,6 +188,7 @@ function localize() {
     )
     .forEach(translate)
   showSessions(sessionList)
+  preview.retranslate()
   chatLang()
 }
 
@@ -236,15 +253,13 @@ course.addEventListener('load', function () {
 // to it but asking the agent.
 var homeCourse = ''
 var homeButton = document.getElementById('home')
-tr(homeButton, 'Back to the start of the course', 'title')
-tr(homeButton, 'Back to the start of the course', 'aria-label')
 
 function showHome() {
   var away = !!homeCourse
   try {
     away = away && !(isPlayer() && new URL(course.contentWindow.location.search.slice(1)).pathname == BASE + '/' + encodeURI(homeCourse))
   } catch (e) {}
-  homeButton.hidden = !away
+  homeButton.disabled = !away
 }
 course.addEventListener('load', showHome)
 homeButton.addEventListener('click', function () {
@@ -963,6 +978,49 @@ var REM = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
 // the first visit docks where there is room, then the choice of the user
 var dock = { on: innerWidth >= WIDE, width: 26 * REM }
 var dockButton = document.getElementById('dock')
+
+// the height of the bar, which the devices make higher
+var topBar = document.getElementById('top')
+new ResizeObserver(function () {
+  document.body.style.setProperty('--top', px(topBar.offsetHeight))
+}).observe(topBar)
+
+// The device preview only resizes the frame. A listing, a file or a web page
+// has none, and a phone is one itself.
+var preview = devicePreview(
+  {
+    button: document.getElementById('devices'),
+    row: document.getElementById('row'),
+    device: document.getElementById('device'),
+    rotate: document.getElementById('rotate'),
+    fit: document.getElementById('fit'),
+    actual: document.getElementById('actual'),
+    scaling: document.getElementById('scaling'),
+    size: document.getElementById('size'),
+    stage: document.getElementById('view'),
+    holder: document.getElementById('holder'),
+    frame: course,
+  },
+  t,
+)
+
+// phone.js calls it as well, when the window gets narrow or wide
+function updateDevices() {
+  var player = isPlayer()
+  try {
+    // nothing has loaded yet: what the address asks for
+    if (course.contentWindow.location.href == 'about:blank') player = !web && !/^\?\/home/.test(location.search)
+  } catch (e) {}
+  preview.setEnabled(player && innerWidth >= WIDE)
+}
+updateDevices()
+course.addEventListener('load', updateDevices)
+
+// /device of older versions comes here with the devices open
+if (/\/chat-devices\.html$/.test(location.pathname)) {
+  preview.setOpen(true)
+  history.replaceState(history.state, '', BASE + '/liascript/chat.html' + location.search + location.hash)
+}
 
 function docked() {
   return document.body.classList.contains('docked')
