@@ -221,7 +221,7 @@ export async function start(
       !isCourse &&
       req.headers['sec-fetch-dest'] === 'document'
     ) {
-      res.redirect('/view?' + req.path)
+      res.redirect('/view?' + req.originalUrl)
       return
     }
 

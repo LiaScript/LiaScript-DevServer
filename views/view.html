@@ -151,23 +151,7 @@
       }
     }
 
-    // Firefox shows a PDF in a viewer that nobody may read, so the click on
-    // the link tells which one it is
-    let clicked = ''
-    function rememberClick(e) {
-      const link = e.target.closest && e.target.closest('a[href]')
-      clicked = link && isHome(searchOf(link)) ? searchOf(link) : ''
-    }
-
-    // a link of the course to a file of the project opens here instead of in a
-    // new tab. Not in the capture phase: the course comes first.
-    function openFile(e) {
-      const url = Bar.projectLink(e, BASE)
-      if (!url) return
-      e.preventDefault()
-      clicked = searchOf(new URL(url, location.origin))
-      frame.contentWindow.location.assign(url)
-    }
+    const clicks = Bar.clicks(frame, BASE)
 
     // Ctrl+P: the browser would print this page with only the part of the
     // course that the frame shows, so the course prints itself. The print of
@@ -199,14 +183,13 @@
         win.addEventListener('hashchange', sync)
         win.addEventListener('popstate', sync)
         win.addEventListener('keydown', printCourse, true)
-        win.addEventListener('click', rememberClick, true)
-        win.addEventListener('click', openFile)
+        clicks.watch(win)
         new MutationObserver(sync).observe(win.document.head, { childList: true, subtree: true, characterData: true })
       } catch (e) {
         // of another origin
       }
-      if (!sync() && clicked) show(clicked, '', '')
-      clicked = ''
+      const file = clicks.take()
+      if (!sync() && file) show(file.search, file.hash, '')
       // the keys go to the course, as without the bar, unless the bar is in use
       if (document.activeElement === document.body) frame.focus()
     })

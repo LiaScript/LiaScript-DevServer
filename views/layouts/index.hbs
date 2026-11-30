@@ -7,7 +7,7 @@
     {{#if bar}}
     <script>
       // the listing in a tab opens below the bar, see views/view.html
-      if (window === window.top) location.replace('/view?' + location.pathname)
+      if (window === window.top) location.replace('/view?' + location.pathname + location.search + location.hash)
     </script>
     {{/if}}
 </head>
