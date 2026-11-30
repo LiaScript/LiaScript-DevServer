@@ -212,6 +212,111 @@ sections.devices = async () => {
   assert.strictEqual(await course(outer).$('#devices'), null)
 }
 
+sections.path = async () => {
+  const s = await serve('README.md')
+  const view = (file, o) => openPage(`${s.origin}/view?${s.origin}/${file}`, o)
+  const links = (p) => p.$$eval('#path a', (all) =>
+    all.filter((a) => a.getClientRects().length).map((a) => [a.textContent.trim(), a.pathname]))
+
+  let p = await view('unit-2/respiration.md')
+  assert.deepStrictEqual(await links(p), [['Project folder', '/home'], ['unit-2', '/home/unit-2']])
+  assert.strictEqual((await p.textContent('#path .file')).trim(), 'respiration.md')
+  await p.waitForFunction(() => /Respiration/.test(document.title))
+
+  // spaces and umlauts: readable, and the link opens the folder
+  p = await view('Kurs%201/%C3%BCbung.md')
+  assert.strictEqual((await links(p))[1][0], 'Kurs 1')
+  assert.strictEqual((await p.textContent('#path .file')).trim(), 'übung.md')
+  await p.click('#path a:has-text("Kurs 1")')
+  await p.waitForSelector('a:has-text("übung.md")')
+
+  // narrow: the file name is the link to its folder
+  p = await view('unit-2/respiration.md', { width: 390, height: 844 })
+  assert.deepStrictEqual(await links(p), [['respiration.md', '/home/unit-2']])
+
+  const LONG = 'a-long-folder-name/another-long-folder-name/a-very-long-file-name-for-a-course.md'
+  for (const [width, name] of [[390, '#path .folder'], [1280, '#path .file']]) {
+    p = await view(LONG, { width, height: 844 })
+    const at = await p.evaluate((name) => {
+      const r = document.querySelector(name).getBoundingClientRect()
+      const b = document.querySelector('#devices').getBoundingClientRect()
+      return { over: document.documentElement.scrollWidth - innerWidth, w: r.width, right: r.right, devices: b.left, end: b.right }
+    }, name)
+    assert.ok(at.over <= 0 && at.w >= 60 && at.right <= at.devices && at.end <= width, JSON.stringify(at))
+  }
+
+  // another server: only its host (localhost and 127.0.0.1 are two origins)
+  const foreign = `${s.origin}/view?http://127.0.0.1:${s.port}/README.md`
+  p = await openPage(foreign)
+  assert.deepStrictEqual(await links(p), [['Project folder', '/home']])
+  assert.strictEqual((await p.textContent('#path .file')).trim(), `127.0.0.1:${s.port}`)
+  p = await openPage(foreign, { width: 390, height: 844 })
+  assert.deepStrictEqual(await links(p), [['Project folder', '/home']])
+
+  // over the network address the course is our own
+  p = await openPage(`http://127.0.0.1:${s.port}/view?http://127.0.0.1:${s.port}/README.md`)
+  assert.strictEqual((await p.textContent('#path .file')).trim(), 'README.md')
+
+  // broken or hostile: text only, the bar works; these are no courses, so no openPage
+  for (const bad of ['?<img src=x onerror="window.top.hit=1">', '?%E0%A4%A', `?${s.origin}/%E0%A4%A.md`]) {
+    const raw = await newPage()
+    await raw.goto(s.origin + '/view' + bad)
+    await raw.waitForSelector('#path a')
+    await raw.click('#devices')
+    assert.strictEqual(await raw.isVisible('#row'), true)
+    assert.strictEqual(await raw.$('#path img'), null)
+  }
+
+  // address: slide, own query, F5, another course, back
+  const own = `${s.origin}/view?${s.origin}/README.md?a=1&b=%20x`
+  p = await openPage(own + '#1')
+  const entries = await p.evaluate(() => history.length)
+  await course(p).click('#lia-btn-next')
+  await p.waitForURL(own + '#2')
+  assert.strictEqual(await p.evaluate(() => history.length), entries + 1, 'only the step of the course')
+  await p.reload()
+  await p.waitForFunction(() => document.querySelector('#frame').contentWindow.location.hash === '#2')
+  assert.strictEqual(p.url(), own + '#2')
+
+  p = await openPage(`${s.origin}/view?${s.origin}/README.md#1`)
+  await course(p).click('#lia-btn-next')
+  await p.waitForURL(/#2$/)
+  await course(p).evaluate((u) => (location.href = u), `/liascript/index.html?${s.origin}/unit-2/respiration.md`)
+  await p.waitForURL(/unit-2\/respiration\.md/)
+  await p.waitForFunction(() => document.querySelector('#path .file').textContent.trim() === 'respiration.md')
+  await p.goBack()
+  await p.waitForURL(/README\.md#2$/)
+  await p.waitForFunction(() => document.querySelector('#path .file').textContent.trim() === 'README.md')
+
+  // to the files and back: course and slide are there again
+  await p.click('#path a')
+  await p.waitForURL(/\/home$/)
+  await p.goBack()
+  await p.waitForFunction(() => document.querySelector('#frame')?.contentWindow.location.hash === '#2')
+
+  // not the player in the frame: everything stays
+  const before = p.url()
+  await p.evaluate(() => new Promise((done) => {
+    const f = document.querySelector('#frame')
+    f.addEventListener('load', done, { once: true })
+    f.src = 'data:text/html,elsewhere'
+  }))
+  assert.strictEqual(p.url(), before)
+  assert.strictEqual((await p.textContent('#path .file')).trim(), 'README.md')
+
+  // LiaScript's light and dark mode, also while the page is open
+  p = await view('README.md')
+  const dark = () => p.evaluate(() => document.documentElement.classList.contains('dark'))
+  assert.strictEqual(await dark(), false)
+  await course(p).evaluate(() => {
+    const now = JSON.parse(localStorage.getItem('settings') || '{}')
+    localStorage.setItem('settings', JSON.stringify({ ...now, light: false }))
+  })
+  await p.waitForFunction(() => document.documentElement.classList.contains('dark'))
+  await p.reload()
+  assert.strictEqual(await dark(), true)
+}
+
 async function main() {
   const names = process.argv.slice(2)
   const unknown = names.filter((name) => !sections[name])
