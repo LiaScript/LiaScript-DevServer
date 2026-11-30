@@ -930,9 +930,9 @@ export async function start(
   })
 
   app.get(
-    '/liascript/device.js',
+    ['/liascript/bar.js', '/liascript/device.js'],
     function (req: express.Request, res: express.Response) {
-      sendView(res, 'device.js')
+      sendView(res, path.basename(req.path))
     },
   )
 

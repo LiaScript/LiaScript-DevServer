@@ -243,6 +243,10 @@ it:
   preview on phones, tablets, monitors and beamers.
 - It stays when you open a folder, an image or a PDF of the project. **Devices**
   is only for courses.
+- Links of a course to other files of the project, such as a PDF or an image,
+  open below the bar, the back button leads back to the course. `Ctrl` + click
+  (`Cmd` + click) opens them in a new tab. Links to other courses and websites
+  work as before.
 - `/liascript/index.html?http://localhost:3000/README.md` shows the same course
   without the bar, for example to embed it.
 - `Ctrl+P` (`Cmd+P`) prints the course. The print command in the menu of the

@@ -635,6 +635,79 @@ sections.files = async () => {
   assert.strictEqual(await closed.title(), 'sheet.pdf')
 }
 
+// links of a course to files of the project open below the bar
+sections.links = async () => {
+  for (const name of ['a.pdf', 'b c.pdf']) write('unit-2/' + name, fs.readFileSync(path.join(PROJECT, 'pics/sheet.pdf')))
+  write('unit-2/links.md', '# Links\n\n[pdf](a.pdf) [space](b%20c.pdf) [course](respiration.md) [web](https://example.org/x.pdf)\n')
+  const s = await serve('README.md')
+  const url = `${s.origin}/view?${s.origin}/unit-2/links.md`
+  const at = (p, search) => p.waitForFunction((search) => location.search === search, search, { timeout: 5000 })
+
+  const p = await openPage(url)
+  await p.evaluate(() => (window.shell = true))
+  await course(p).click('a[href$="a.pdf"]')
+  await at(p, '?/home/unit-2/a.pdf')
+  assert.strictEqual(p.context().pages().length, 1)
+  assert.strictEqual(await p.textContent('#path .file'), 'a.pdf')
+  await p.goBack()
+  await at(p, `?${s.origin}/unit-2/links.md`)
+  await p.frameLocator('#frame').locator('a[href$="b%20c.pdf"]').click()
+  await at(p, '?/home/unit-2/b%20c.pdf')
+  assert.strictEqual(await p.textContent('#path .file'), 'b c.pdf')
+  assert.strictEqual(await p.evaluate(() => window.shell), true)
+
+  // with a modifier, and what the course handles itself, stay as they are
+  const tab = await openPage(url)
+  const [opened] = await Promise.all([
+    tab.context().waitForEvent('page'),
+    course(tab).click('a[href$="a.pdf"]', { modifiers: ['Control'] }),
+  ])
+  assert.ok(opened)
+  await course(tab).evaluate(() => {
+    const a = document.querySelector('a[href$="a.pdf"]')
+    a.addEventListener('click', (e) => e.preventDefault())
+    a.click()
+  })
+  await tab.waitForTimeout(500)
+  assert.strictEqual(new URL(tab.url()).search, `?${s.origin}/unit-2/links.md`)
+
+  // which links: a click on them, with the folder of --share too
+  const found = await tab.evaluate(() => {
+    const link = (href, base = '', event = {}, attributes = {}) => {
+      const target = document.createElement('a')
+      target.href = href
+      Object.assign(target, attributes)
+      return Bar.projectLink({ button: 0, target, ...event }, base)
+    }
+    return {
+      file: link('/unit-2/a.pdf#page=2'),
+      share: link('/share/tab-x/unit-2/a.pdf', '/share/tab-x'),
+      none: [
+        link('/a.pdf', '', { ctrlKey: true }), link('/a.pdf', '', { shiftKey: true }),
+        link('/a.pdf', '', { altKey: true }), link('/a.pdf', '', { metaKey: true }),
+        link('/a.pdf', '', { button: 1 }), link('/a.pdf', '', { defaultPrevented: true }),
+        link('/a.pdf', '', {}, { download: 'a.pdf' }), link('/a.pdf', '', {}, { target: 'viewer' }), link('/a.md'), link('/a.MD'), link('/a.pdf?x=1'), link('/folder'),
+        link('/liascript/index.html'), link('/home/a.pdf'), link('/web/a.pdf'),
+        link('https://example.org/x.pdf'), link('/unit-2/a.pdf', '/share/tab-x'), link('/share/tab-xy/a.pdf', '/share/tab-x'),
+        Bar.projectLink({ button: 0, target: document.body }, ''), Bar.projectLink({ button: 0, target: document }, ''),
+      ],
+    }
+  })
+  assert.strictEqual(found.file, '/home/unit-2/a.pdf#page=2')
+  assert.strictEqual(found.share, '/share/tab-x/home/unit-2/a.pdf')
+  assert.deepStrictEqual(found.none, found.none.map(() => ''))
+
+  // where the frame cannot be read (the PDF viewer of Firefox), as in files
+  const closed = await newPage()
+  await closed.route((url) => url.pathname === '/home/unit-2/a.pdf', (route) =>
+    route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': 'sandbox' }, body: 'PDF' }))
+  await closed.goto(url)
+  await closed.frameLocator('#frame').locator('a[href$="a.pdf"]').click()
+  await at(closed, '?/home/unit-2/a.pdf')
+  assert.strictEqual(await closed.textContent('#path .file'), 'a.pdf')
+  assert.strictEqual(await closed.title(), 'a.pdf')
+}
+
 // the size of the bar: two lines with names on a wide screen, one line of
 // icons on a phone
 sections.compact = async () => {

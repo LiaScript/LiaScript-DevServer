@@ -2,12 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <script src="liascript/bar.js"></script>
   <script>
     // the folder of this page, every address starts with it
     const BASE = location.pathname.slice(0, location.pathname.lastIndexOf('/'))
     const PLAYER = BASE + '/liascript/index.html'
-    // ?/home/… is a listing or a file of the project, else ?<url> a course
-    const isHome = (search) => /^\?\/home(\/|$)/.test(search)
+    const { isHome } = Bar
+    const searchOf = (at) => Bar.searchOf(at, BASE)
     // what belongs into the frame
     const content = () =>
       (isHome(location.search) ? BASE + location.search.slice(1) : PLAYER + location.search) + location.hash
@@ -86,7 +87,7 @@
     <a id="start" href="start" target="frame" title="Back to the start of the course" aria-label="Back to the start of the course">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
     </a>
-    <nav id="path" aria-label="Files"></nav>
+    <nav id="path" aria-label="Files" data-target="frame"></nav>
     <button id="devices" type="button" title="Preview on different devices" aria-label="Preview on different devices" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8"/><path d="M10 19v-3.96 3.15"/><path d="M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/></svg>
       <span>Devices</span>
@@ -118,56 +119,11 @@
       history.replaceState(history.state, '', BASE + '/view' + location.search + location.hash)
     }
 
-    function make(tag, name, text, href) {
-      const el = document.createElement(tag)
-      el.className = name
-      // only text, the address of the course may contain anything
-      el.textContent = text
-      // into the frame, so that everything around it stays
-      if (href) Object.assign(el, { href, target: 'frame' })
-      return el
-    }
-
-    function decode(part) {
-      try { return decodeURIComponent(part) } catch (e) { return part }
-    }
-
-    // where the course, the listing or the file is: the folders above it as
-    // links and its name, of another server only the host. Narrow there is one
-    // link, to the folder above.
     let shown = null
     function showPath(search) {
       if (search === shown) return
       shown = search
-
-      const HOME = BASE + '/home'
-      const folders = make('span', 'folders', '')
-      let file = ''
-      let folder = HOME
-      let narrow = 'Project folder'
-      try {
-        const url = isHome(search)
-          ? new URL(BASE + search.slice('?/home'.length) + '/', location.origin)
-          : new URL(search.slice(1))
-        if (url.origin === location.origin && url.pathname.startsWith(BASE + '/')) {
-          // older addresses contain //
-          const parts = url.pathname.slice(BASE.length).split('/').filter(Boolean)
-          file = decode(parts.pop() || '')
-          narrow = file || narrow
-          for (const part of parts) {
-            folder += '/' + part
-            folders.append(make('span', 'sep', '/'), make('a', '', decode(part), folder))
-          }
-        } else {
-          file = url.host
-        }
-      } catch (e) {
-        // not the address of a course: only the way to the files
-      }
-
-      $('path').replaceChildren(make('a', 'root', 'Project folder', HOME), folders)
-      if (file) $('path').append(make('span', 'sep', '/'), make('span', 'file', file))
-      $('path').append(make('a', 'folder', narrow, folder))
+      Bar.render($('path'), search, BASE)
     }
 
     // address, title and bar for what is in the frame
@@ -175,17 +131,10 @@
       const url = BASE + '/view' + search + hash
       if (url !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', url)
       // a PDF has no title
-      if (!title && isHome(search)) title = decode(search.split('/').pop())
+      if (!title && isHome(search)) title = Bar.parse(search, BASE).file
       if (title) document.title = title
       showPath(search)
       preview.setEnabled(!isHome(search))
-    }
-
-    // the part of an address in the frame that follows ? here, '' for others
-    function searchOf(at) {
-      if (at.pathname === PLAYER) return at.search
-      const search = '?' + at.pathname.slice(BASE.length)
-      return at.origin === location.origin && at.pathname.startsWith(BASE + '/') && isHome(search) ? search : ''
     }
 
     // all follow the frame, so that F5 comes back to it. Any other page in the
@@ -202,12 +151,22 @@
       }
     }
 
-    // Firefox shows a PDF in a viewer that nobody may read, so the click in
-    // the listing tells which one it is
+    // Firefox shows a PDF in a viewer that nobody may read, so the click on
+    // the link tells which one it is
     let clicked = ''
     function rememberClick(e) {
       const link = e.target.closest && e.target.closest('a[href]')
       clicked = link && isHome(searchOf(link)) ? searchOf(link) : ''
+    }
+
+    // a link of the course to a file of the project opens here instead of in a
+    // new tab. Not in the capture phase: the course comes first.
+    function openFile(e) {
+      const url = Bar.projectLink(e, BASE)
+      if (!url) return
+      e.preventDefault()
+      clicked = searchOf(new URL(url, location.origin))
+      frame.contentWindow.location.assign(url)
     }
 
     // Ctrl+P: the browser would print this page with only the part of the
@@ -241,6 +200,7 @@
         win.addEventListener('popstate', sync)
         win.addEventListener('keydown', printCourse, true)
         win.addEventListener('click', rememberClick, true)
+        win.addEventListener('click', openFile)
         new MutationObserver(sync).observe(win.document.head, { childList: true, subtree: true, characterData: true })
       } catch (e) {
         // of another origin
