@@ -185,7 +185,7 @@ updated separately, we use two different version, one for the devServer and one
 for LiaScript.
 
 ```text
-DevServer: 1.6.1
+DevServer: 1.7.0
 LiaScript: 2.7.0
 ```
 
