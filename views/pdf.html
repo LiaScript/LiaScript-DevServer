@@ -1,0 +1,112 @@
+<!doctype html>
+<!-- A PDF in the frame of the chat shell (--pdf). The server sends this page
+     at the address of the PDF, "/liascript/ with the folder of --share. data-viewer: it reports itself, chat.js must not -->
+<html lang="en" data-viewer="pdf">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="/liascript/pdfjs/pdf_viewer.css" />
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        display: grid;
+        grid-template-rows: auto 1fr;
+        height: 100dvh;
+        margin: 0;
+        font: 14px system-ui, sans-serif;
+        background: light-dark(#d5dada, #262c2d);
+      }
+      #tools {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 5px;
+        background: light-dark(#f4f7f7, #1a2324);
+      }
+      #tools button {
+        min-width: 30px;
+        height: 30px;
+      }
+      #tools input {
+        width: 4em;
+        height: 24px;
+        text-align: right;
+      }
+      #tools #find {
+        width: 11em;
+        text-align: left;
+      }
+      #found {
+        min-width: 5em;
+      }
+      #tools .gap {
+        width: 16px;
+      }
+      @media (pointer: coarse) {
+        #tools .gap {
+          display: none;
+        }
+        #tools button {
+          min-width: 40px;
+          height: 40px;
+        }
+        /* iOS zooms into a field with a smaller font */
+        #tools input {
+          height: 34px;
+          font-size: 16px;
+        }
+      }
+      @media (pointer: coarse) and (max-width: 767px) {
+        #tools {
+          gap: 4px;
+        }
+        #tools #page {
+          width: 3em;
+        }
+        #tools #find {
+          width: 7em;
+        }
+      }
+      main {
+        position: relative;
+      }
+      /* pdf.js needs it positioned absolutely */
+      #container {
+        position: absolute;
+        inset: 0;
+        overflow: auto;
+      }
+      #error {
+        padding: 2em;
+      }
+    </style>
+    <script type="module" src="/liascript/pdf.js"></script>
+  </head>
+  <body>
+    <div id="tools" role="toolbar" aria-label="PDF">
+      <button id="previous" type="button" title="Previous page" aria-label="Previous page">‹</button>
+      <input id="page" type="number" min="1" value="1" aria-label="Page" />
+      <span>/ <span id="pages">–</span></span>
+      <button id="next" type="button" title="Next page" aria-label="Next page">›</button>
+      <span class="gap"></span>
+      <button id="out" type="button" title="Zoom out" aria-label="Zoom out">−</button>
+      <button id="in" type="button" title="Zoom in" aria-label="Zoom in">+</button>
+      <button id="fit" type="button" title="Fit to width" aria-label="Fit to width">↔</button>
+      <span class="gap"></span>
+      <input id="find" type="search" placeholder="Find" aria-label="Find" />
+      <button id="back" type="button" title="Previous match" aria-label="Previous match">↑</button>
+      <button id="forward" type="button" title="Next match" aria-label="Next match">↓</button>
+      <output id="found" for="find"></output>
+    </div>
+    <main>
+      <div id="container" tabindex="0">
+        <p id="error" role="alert" hidden></p>
+        <div id="viewer" class="pdfViewer"></div>
+      </div>
+    </main>
+  </body>
+</html>

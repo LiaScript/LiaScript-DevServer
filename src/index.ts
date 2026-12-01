@@ -61,6 +61,9 @@ if (argv.h || argv.help) {
   console.log('                 the document only, no logins) or full (experimental:')
   console.log('                 everything, cookies, forms, single page apps; some')
   console.log('                 sites hang Firefox, the browser extension is safer)')
+  console.log('    --pdf        experimental: PDFs in the chat of --mcp open in a')
+  console.log('                 viewer that tells the agent page and selection,')
+  console.log('                 the agent can open them and turn their pages')
   console.log()
   console.log('-r  --responsiveVoice  add optional responsiveVoice support,')
   console.log('                       or pass your own responsiveVoice key.')
@@ -114,6 +117,7 @@ if (command === 'init' || command === 'update') {
       argv.mcp,
       watch,
       argv.proxy,
+      argv.pdf,
     )
     .then(() => {
       if (!argv.mcp) {

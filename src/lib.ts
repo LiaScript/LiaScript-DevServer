@@ -154,9 +154,12 @@ var player = '/view'
 // --test: the course in the player of the LiaScript website
 const ONLINE = 'https://LiaScript.github.io/course/'
 // web: the address of a web page the shell shows instead of a course
-const state = { root: '', file: '', slide: 1, title: '', selection: '', web: '' }
+// page: of the PDF in the viewer of --pdf, else 0
+const state = { root: '', file: '', slide: 1, title: '', selection: '', web: '', page: 0 }
 // the proxy of the web pages, a server and origin of its own (src/web.ts),
 // or hammerhead's with --proxy full (src/full.ts)
+// --pdf
+var pdfViewer = false
 export const PROXY = ['off', 'read', 'full']
 var proxyMode = 'read'
 var webOrigin = ''
@@ -486,6 +489,8 @@ export function getState() {
     view: agents.view,
     session: session && chats.summary(session),
     proxy: proxyMode,
+    // goto can open PDFs and turn their pages
+    ...(pdfViewer ? { pdf: true } : {}),
     ...(shared ? { share: shared } : {}),
     // a change waits for its reload, held while the agent works: title and
     // slide are those of the old version
@@ -510,6 +515,12 @@ const SHOWN = [
   'application/pdf',
 ]
 
+// the viewer of --pdf: pdf.js decodes images with wasm, sets styles and loads
+// the fonts and images of the PDF as blobs
+const PDF_CSP =
+  "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; " +
+  "style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; frame-ancestors 'self'"
+
 // no NUL in the first 8 KB, the test of git and grep
 function isText(file: string) {
   const buffer = Buffer.alloc(8192)
@@ -531,6 +542,16 @@ export function playerURL(file: string, slide?: number) {
     encodeURI(file) +
     (slide ? '#' + slide : '')
   )
+}
+
+// a path as part of an address: # and ? belong to the names of the files
+export function encodePath(file: string): string {
+  return file.split('/').map(encodeURIComponent).join('/')
+}
+
+// the chat shell with a PDF in its frame
+export function pdfURL(file: string, page?: number) {
+  return origin + player + '?/home/' + encodePath(file) + (page ? '#page=' + page : '')
 }
 
 // the chat shell with a web page in its frame
@@ -634,11 +655,13 @@ export async function start(
   agent?: boolean,
   watch?: string[],
   proxy?: string,
+  pdf?: boolean,
 ) {
   port = port || 3000
   hostname = hostname || 'localhost'
   input = input || '.'
   liveReload = liveReload || !!watch
+  pdfViewer = !!(pdf && agent)
   proxyMode = proxy || 'read'
   if (!PROXY.includes(proxyMode)) {
     throw new Error(`--proxy is one of ${PROXY.join(', ')}, not ${proxyMode}`)
@@ -877,6 +900,10 @@ export async function start(
     // own address. Over http in the network browsers do not send this header,
     // there the script of the layout opens the view.
     res.vary('Sec-Fetch-Dest')
+    // who sends none (plain http, an older share page): a page or frame asks
+    // for html, the fetch of the PDF viewer for anything
+    if (pdfViewer) res.vary('Accept')
+    const inFrame = dest ? dest === 'iframe' : /text\/html/.test(req.headers.accept || '')
     const isCourse =
       stats.isFile() && req.params[0].toLocaleLowerCase().endsWith('.md')
     if (
@@ -934,6 +961,17 @@ export async function start(
             ? originOf(req) + '/liascript/index.html?' + originOf(req) + '/' + file
             : courseURL(courseOrigin(req), file),
         )
+      } else if (pdfViewer && inFrame && /\.pdf$/i.test(currentPath)) {
+        // at the address of the PDF, so the bar and F5 work as ever; its
+        // fetch of the same address gets the file. What a PDF brings along
+        // must not run in this origin. Through --share everything is below a
+        // folder, validOrigin() lets nothing into it that html would read.
+        const base = new URL(originOf(req)).pathname.replace(/\/$/, '')
+        fs.readFile(path.join(dirname, 'views/pdf.html'), 'utf8', (err: any, html: string) => {
+          if (err) return res.sendStatus(500)
+          res.set({ 'Content-Security-Policy': PDF_CSP, 'Cache-Control': 'no-cache' })
+          res.send(html.replace(/"\/liascript\//g, `"${base}/liascript/`))
+        })
       } else {
         // the listing is for looking at a file: a LICENSE, .py or .ts was a
         // download (octet-stream, video/mp2t), every text shows as text. No
@@ -1040,7 +1078,7 @@ export async function start(
   // the device preview open.
   if (agent) {
     app.get(
-      '/liascript/:file(chat.html|chat-devices.html|chat.js|chat.css|avatar.js|teachers.js|activity.js|agent.js|nested.js|phone.js)',
+      '/liascript/:file(chat.html|chat-devices.html|chat.js|chat.css|avatar.js|teachers.js|activity.js|agent.js|nested.js|phone.js|pdf.js)',
       function (req: express.Request, res: express.Response) {
         res.sendFile(req.params.file.replace('-devices', ''), {
           root: path.resolve(path.join(dirname, 'views')),
@@ -1087,6 +1125,13 @@ export async function start(
         })
       },
     )
+
+    // pdf.js of the viewer, copied by `npm run pdfjs`
+    app.get('/liascript/pdfjs/*', function (req: express.Request, res: express.Response) {
+      res.sendFile(req.params[0], { root: path.resolve(path.join(dirname, 'views/pdfjs')) }, (err) => {
+        if (err && !res.headersSent) res.sendStatus(404)
+      })
+    })
 
     // the 📱 of the chat: {on}, only a tab on this machine
     app.post('/share', function (req: express.Request, res: express.Response) {
@@ -1179,6 +1224,7 @@ export async function start(
         state.title = text(c.title, 200)
         state.selection = text(c.selection, 2000)
         state.web = text(c.web, 2000)
+        state.page = Number.isInteger(c.page) && c.page > 0 ? Math.min(c.page, 99999) : 0
         if (Number.isInteger(c.voices) && c.voices >= 0) {
           speech.voices = Math.min(c.voices, 9999)
         }
@@ -1544,8 +1590,8 @@ function isFree(port: number, host?: string): Promise<boolean> {
 
 // what the user looks at, web only while it is a web page
 function eventContext() {
-  const { root, web, ...context } = state
-  return web ? { ...context, web } : context
+  const { root, web, page, ...context } = state
+  return { ...context, ...(web ? { web } : {}), ...(page ? { page } : {}) }
 }
 
 function text(value: any, max: number): string {
@@ -1558,14 +1604,22 @@ export function isName(value: any): boolean {
   return typeof value === 'string' && /^[\w-]{1,64}$/.test(value)
 }
 
+const STREAM_SELECTION = 150
+
 // to the bus, and as one JSON line to every watcher
 function emitEvent(event: { params: object; [key: string]: any }) {
   bus.emit('event', event)
   // escaped like the channel content, the line ends up inside a tag too.
   // params last: Claude Code's Monitor cuts a line at about 500 characters,
-  // then only the end of a long chat text is missing (read_chat has it).
-  const { params, ...rest } = event
-  const line = JSON.stringify({ ...rest, params }).replace(/</g, '\\u003c') + '\n'
+  // then only the end of a long chat text is missing (read_chat has it). A
+  // long selection would push them out: here it is cut, get_state has it all.
+  const { params, context, ...rest } = event
+  const { selection, ...where } = context
+  const short =
+    selection.length > STREAM_SELECTION
+      ? { selection: selection.slice(0, STREAM_SELECTION), selection_length: selection.length }
+      : { selection }
+  const line = JSON.stringify({ ...rest, context: { ...where, ...short }, params }).replace(/</g, '\\u003c') + '\n'
   if (watchers.length) {
     watchers.forEach((watcher) => watcher.write(line))
     activity()

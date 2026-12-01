@@ -39,6 +39,9 @@ Two build outputs come from the same `lib.ts` code for different consumers:
 - `dist/lib.js` (+ `.d.ts`) — plain tsc output, importable as a library (`server.init(...)`, `server.start(...)`) by
   other Node programs that want to embed the dev server
 
+`npm run pdfjs` (first step of `build`) copies what `--pdf` needs of the devDependency `pdfjs-dist` (legacy build,
+its license, fonts and decoders) to `views/pdfjs/`, in `.gitignore` like `views/teachers.js`, and not through parcel.
+
 A third, `views/teachers.js`, is the parcel target `teachers` (browser, global, entry `src/teachers/teachers.ts`): the
 catalog of the teacher personas and their DiceBear portraits for the chat. It is a build artefact (`.gitignore`) and
 still ships, because npm reads `.npmignore`. DiceBear is ESM only and a devDependency: never import it outside
@@ -98,6 +101,19 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
     `pdfjs.disabled: false`, else it downloads a PDF. In the frame of the share page
     `view.html` shows its bar too (`framed()`: it has a folder, `BASE`, and can read a `frameElement` other than
     `#frame`), the script of `views/layouts/index.hbs` does the same for a listing.
+  - `--pdf` (12th parameter of `start()`, agent mode only, experimental, default off): the viewers of the browsers
+    tell nobody page and selection, so `/home/….pdf` in a frame (`Sec-Fetch-Dest: iframe`, without that header an
+    `Accept` with `text/html`) answers with `views/pdf.html` at
+    the same address (own CSP, `PDF_CSP`). Its `fetch` of this address gets the file. `views/pdf.js` (pdf.js) reports
+    `{file: '', title, page, selection}` like `agent.js` and keeps `#page=n` in the frame and the shell for F5;
+    `data-viewer="pdf"` keeps `showFile()` of `chat.js` from overwriting that. `state.page` is 0 without a PDF and in
+    the event context only while set. Through `--share` the server puts the folder of the tab into `pdf.html`, `pdf.js` takes it from its own address
+    (`BASE`) and leaves it out of what it reports. No print or download yet.
+    The search is the one of pdf.js (`PDFFindController`): the browser's finds nothing on pages that are not rendered.
+    `goto` takes `page` and a `.pdf` as `file` (`gotoPDF()` in `mcp.ts`, only with `getState().pdf`) and sends
+    `{goto: {pdf, page}}`, not `file`, which the player would open as a course; `chat.js` sets the frame's address,
+    so the same PDF only changes its `#page`. The checks are the sections `pdf`, `find`, `pdfshare` (behind a
+    path, no WebRTC), `pdfphone` and `goto` of `src/check-shell.js`.
   - Optional live reload (`--live`): uses `chokidar` to watch the target folder (also the folder of a single input
     file) and the `reload` npm package to push browser refreshes. chokidar 4 has no globs, so `ignored()` skips
     hidden files and folders and `node_modules` below the root, and every file whose extension is missing from
@@ -130,7 +146,9 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
     closed and a new one came within that time) is an event despite the same state, `reloaded: true`. Every event
     also goes as one JSON line (`<` escaped) to the readers of `GET /agent/events/<token>` (`getState().events`,
     `watched` = someone reads it): a stream for agents that watch a command, i.e. Claude Code's Monitor tool running
-    `curl -sN`. Events while nobody reads it (at most 20, 60 minutes back, `missed`) go to the next reader first, so
+    `curl -sN`. A selection of more than 150 characters
+    (`STREAM_SELECTION`) is cut in this line only, with `selection_length`: Monitor cuts a line at about 500
+    characters, a long selection pushed out `page` and the question. Events while nobody reads it (at most 20, 60 minutes back, `missed`) go to the next reader first, so
     restarting an expired Monitor loses nothing. The random token keeps other local users and pages out, a request with an `Origin` is refused. `agentScript` (two script tags injected after
     `gotoScript`: `views/activity.js` and `views/agent.js`, which reuses its `filename__` and `events`) reports slide/title/selection, handles `goto` messages and turns clicks on `agent:` links into
     `command` events. In agent mode the server binds to loopback, checks `Host` on every route and `Origin` on

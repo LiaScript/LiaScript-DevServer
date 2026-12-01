@@ -45,6 +45,27 @@ trailer<</Root 1 0 R>>
 %%EOF
 `)
 
+// a page for each text, without an xref table: pdf.js rebuilds it
+const pdf = (texts) => `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[${texts.map((_, i) => `${100 + i} 0 R`).join(' ')}]/Count ${texts.length}>>endobj
+3 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
+${texts.map((text, i) => {
+  const draw = `BT /F1 24 Tf 40 500 Td (${text}) Tj ET`
+  return `${100 + i} 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 600]/Resources<</Font<</F1 3 0 R>>>>/Contents ${200 + i} 0 R>>endobj
+${200 + i} 0 obj<</Length ${draw.length}>>stream
+${draw}
+endstream endobj`
+}).join('\n')}
+trailer<</Root 1 0 R>>
+%%EOF
+`
+write('unit-2/text.pdf', pdf(['First page', 'Second page', 'Third page']))
+// more pages than pdf.js renders at once
+write('unit-2/long.pdf', pdf(Array.from({ length: 40 }, (_, i) => 'Sheet ' + (i + 1) + ([19, 39].includes(i) ? ' needle' : ''))))
+write('unit-2/a #1?.pdf', pdf(['Odd name', 'Odd end']))
+write('unit-2/broken.pdf', 'no PDF')
+
 const servers = []
 
 function freePort() {
@@ -59,10 +80,10 @@ function freePort() {
 }
 
 // one request, redirects are not followed
-function get(url) {
+function get(url, headers = {}) {
   return new Promise((resolve, reject) => {
     http
-      .get(url, (res) => {
+      .get(url, { headers }, (res) => {
         res.resume()
         res.on('end', () => resolve(res))
       })
@@ -76,7 +97,13 @@ async function serve(input, ...args) {
   const child = spawn(process.execPath, [path.join(ROOT, 'dist/index.js'), '--mcp', '-p', port, '-i', input, ...args], {
     cwd: PROJECT,
     env: { ...process.env, HOME, USERPROFILE: HOME, XDG_CONFIG_HOME: path.join(HOME, '.config') },
-    stdio: ['pipe', 'ignore', 'pipe'],
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
+  const answers = new Map()
+  require('readline').createInterface({ input: child.stdout }).on('line', (line) => {
+    const msg = JSON.parse(line)
+    answers.get(msg.id)?.(msg)
+    answers.delete(msg.id)
   })
   let err = ''
   child.stderr.on('data', (c) => (err += c))
@@ -88,7 +115,15 @@ async function serve(input, ...args) {
       // a call of the agent, its answer is not needed
       const call = (method, params) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) + '\n')
       call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'check', version: '0' } })
-      return { port, origin, tool: (name, args) => call('tools/call', { name, arguments: args }) }
+      const ask = (name, args) =>
+        new Promise((resolve) => {
+          answers.set(id + 1, ({ result }) => {
+            const { text } = result.content[0]
+            resolve(result.isError ? { error: text } : JSON.parse(text))
+          })
+          call('tools/call', { name, arguments: args })
+        })
+      return { port, origin, ask, state: () => ask('get_state', {}), tool: (name, args) => call('tools/call', { name, arguments: args }) }
     }
     if (child.exitCode !== null) break
     await new Promise((r) => setTimeout(r, 100))
@@ -99,12 +134,12 @@ async function serve(input, ...args) {
 let browser
 
 // a page in a context of its own, init runs in it and in its frames
-async function newPage({ width = 1280, height = 800, init } = {}) {
+async function newPage({ width = 1280, height = 800, init, ...options } = {}) {
   if (!browser) {
     const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright')
     browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH })
   }
-  const context = await browser.newContext({ viewport: { width, height } })
+  const context = await browser.newContext({ viewport: { width, height }, ...options })
   await context.route(
     (url) => /^https?:$/.test(url.protocol) && !['localhost', '127.0.0.1'].includes(url.hostname),
     (route) => route.abort(),
@@ -590,8 +625,8 @@ sections.share = async () => {
   for (const dest of [true, false]) await share(dest)
 }
 
-async function share(dest) {
-  const s = await serve('README.md')
+// the server below the path of a tab, without dest like an older share page
+async function tunnel(s, dest) {
   const base = '/share/tab-x'
   const proxy = http.createServer((req, res) => {
     if (!req.url.startsWith(base + '/')) {
@@ -614,6 +649,12 @@ async function share(dest) {
     req.pipe(out)
   })
   await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve))
+  return { base, proxy }
+}
+
+async function share(dest) {
+  const s = await serve('README.md')
+  const { base, proxy } = await tunnel(s, dest)
   try {
     const p = await newPage()
     // agent.js is there too: the course tells the agent where the user is
@@ -827,6 +868,355 @@ sections.arrows = async () => {
       }
   console.log(`  ${compared} of ${states} arrows compared`)
   assert.ok(compared > states / 2, 'most states must be comparable')
+}
+
+// --pdf: the agent knows the page and the selection of a PDF
+sections.pdf = async () => {
+  const IFRAME = { 'Sec-Fetch-Dest': 'iframe' }
+  const type = async (s, headers) => (await get(s.origin + '/home/unit-2/text.pdf', headers)).headers['content-type']
+
+  const plain = await serve('README.md')
+  assert.match(await type(plain, IFRAME), /application\/pdf/, 'without --pdf the viewer of the browser')
+
+  const s = await serve('README.md', '--pdf')
+  assert.match(await type(s, IFRAME), /text\/html/, 'the viewer in the frame')
+  assert.match(await type(s, { 'Sec-Fetch-Dest': 'empty' }), /application\/pdf/, 'the file for its fetch')
+  // plain http and older share pages send no Sec-Fetch-Dest
+  assert.match(await type(s, { Accept: 'text/html,*/*;q=0.8' }), /text\/html/, 'a frame asks for html')
+  assert.match(await type(s, { Accept: '*/*' }), /application\/pdf/, 'a fetch for anything')
+  assert.match(await type(s, {}), /application\/pdf/)
+
+  // what get_state says, once it fits
+  async function until(what, test) {
+    let state
+    for (let i = 0; i < 50; i++) {
+      state = await s.state()
+      if (test(state)) return state
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    assert.fail(what + ': ' + JSON.stringify(state))
+  }
+
+  const p = await newPage()
+  const problems = []
+  p.on('pageerror', (e) => problems.push(e.message))
+  p.on('console', (m) => /Content Security Policy|pdf/i.test(m.text()) && m.type() === 'error' && problems.push(m.text()))
+  await p.goto(`${s.origin}/liascript/chat.html?/home/unit-2/text.pdf`)
+  const frame = p.frameLocator('#course')
+  await frame.locator('.textLayer :text("First page")').waitFor()
+  assert.strictEqual(await frame.locator('#pages').textContent(), '3')
+  const first = await until('first page', (state) => state.page === 1)
+  assert.strictEqual(first.title, '/home/unit-2/text.pdf')
+  assert.strictEqual(first.file, '')
+  assert.strictEqual((await p.textContent('#path .file')).trim(), 'text.pdf')
+
+  // turning pages
+  await frame.locator('#next').click()
+  await until('next', (state) => state.page === 2)
+  await frame.locator('#page').fill('3')
+  await frame.locator('#page').press('Enter')
+  await until('typed', (state) => state.page === 3)
+  await frame.locator('#page').fill('99')
+  await frame.locator('#page').press('Enter')
+  assert.strictEqual(await frame.locator('#page').inputValue(), '3', 'no such page')
+  await frame.locator('#previous').click()
+  await until('previous', (state) => state.page === 2)
+
+  // zoom
+  const width = async () => (await frame.locator('.page').first().boundingBox()).width
+  const before = await width()
+  await frame.locator('#in').click()
+  assert.ok((await width()) > before, 'larger')
+  await frame.locator('#out').click()
+  await frame.locator('#out').click()
+  assert.ok((await width()) < before, 'smaller')
+  await frame.locator('#fit').click()
+  assert.ok(Math.abs((await width()) - before) < 2, 'the width of the window')
+  await until('zoom keeps the page', (state) => state.page === 2)
+
+  // F5 comes back to the page
+  await p.waitForFunction(() => location.hash === '#page=2')
+  await p.reload()
+  await frame.locator('.textLayer :text("Second page")').waitFor()
+  await until('after F5', (state) => state.page === 2)
+
+  // the selection, also while the user types in the chat
+  await frame.locator('.textLayer :text("Second page")').evaluate((el) => getSelection().selectAllChildren(el))
+  await p.click('#say')
+  const selected = await until('selection', (state) => state.selection)
+  assert.strictEqual(selected.selection, 'Second page')
+  assert.strictEqual(selected.page, 2)
+  assert.strictEqual(selected.title, '/home/unit-2/text.pdf')
+
+  // something else forgets both
+  await p.click('#path .folders a')
+  const listing = await until('listing', (state) => state.title === '/home/unit-2')
+  assert.strictEqual(listing.page, 0)
+  assert.strictEqual(listing.selection, '')
+
+  // the page is a number, whatever the browser sends
+  for (const [sent, page] of [['x', 0], [-1, 0], [1.5, 0], [7, 7], [1e12, 99999]]) {
+    await p.evaluate((page) => fetch('/agent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'state', context: { file: '', title: 'x', page } }),
+    }), sent)
+    assert.strictEqual((await s.state()).page, page, String(sent))
+  }
+  assert.deepStrictEqual(problems, [])
+
+  // a file that is no PDF says so
+  await p.goto(`${s.origin}/liascript/chat.html?/home/unit-2/broken.pdf`)
+  await frame.locator('#error:visible').waitFor()
+  await until('a broken file', (state) => state.title === '/home/unit-2/broken.pdf' && state.page === 0)
+}
+
+// the search of the viewer, also on pages that are not rendered
+sections.find = async () => {
+  const s = await serve('README.md', '--pdf')
+  const p = await newPage()
+  await p.goto(`${s.origin}/liascript/chat.html?/home/unit-2/long.pdf`)
+  const frame = p.frameLocator('#course')
+  await frame.locator('.textLayer :text("Sheet 1")').first().waitFor()
+  assert.strictEqual(await frame.locator('.page[data-page-number="20"] .textLayer').count(), 0, 'not rendered yet')
+
+  const found = (text) => frame.locator('#found', { hasText: text }).waitFor({ timeout: 5000 })
+  const page = (n) => frame.locator('#container').evaluate((_, n) => new Promise((resolve, reject) => {
+    const input = document.getElementById('page')
+    let left = 50
+    const timer = setInterval(() => {
+      if (input.value === String(n)) resolve(clearInterval(timer))
+      else if (!--left) reject(new Error('page ' + input.value + ', not ' + n, clearInterval(timer)))
+    }, 100)
+  }), n)
+
+  // Ctrl+F is the search field, not that of the browser
+  await frame.locator('#container').focus()
+  await p.keyboard.press('Control+f')
+  assert.strictEqual(await frame.locator('#find').evaluate((el) => document.activeElement === el), true)
+  await p.keyboard.type('NEEDLE')
+  await found('1 / 2')
+  await page(20)
+  await frame.locator('.page[data-page-number="20"] .highlight.selected').waitFor()
+  await p.keyboard.press('Enter')
+  await found('2 / 2')
+  await page(40)
+  await p.keyboard.press('Shift+Enter')
+  await found('1 / 2')
+  await page(20)
+  await frame.locator('#forward').click()
+  await found('2 / 2')
+  await frame.locator('#back').click()
+  await found('1 / 2')
+
+  await frame.locator('#find').fill('haystack')
+  await found('No matches')
+  await frame.locator('#find').fill('needle')
+  await found('1 / 2')
+  await frame.locator('#find').press('Escape')
+  assert.strictEqual(await frame.locator('#find').inputValue(), '')
+  await frame.locator('.highlight').first().waitFor({ state: 'detached' })
+  assert.strictEqual(await frame.locator('#found').textContent(), '')
+  assert.strictEqual(await frame.locator('#container').evaluate((el) => document.activeElement === el), true, 'back to the pages')
+
+  // beside a wide chat the tools wrap and cover no page
+  await p.setViewportSize({ width: 800, height: 700 })
+  assert.strictEqual(await frame.locator('#tools').evaluate((el) =>
+    el.scrollWidth <= el.clientWidth &&
+    el.getBoundingClientRect().bottom <= document.querySelector('#container').getBoundingClientRect().top), true)
+}
+
+// the viewer through --share: everything stays below the path of the tab
+sections.pdfshare = async () => {
+  for (const dest of [true, false]) {
+    const s = await serve('README.md', '--pdf')
+    const { base, proxy } = await tunnel(s, dest)
+    try {
+      const origin = `http://127.0.0.1:${proxy.address().port}`
+      const p = await newPage()
+      const outside = []
+      p.on('request', (r) => {
+        const { pathname } = new URL(r.url())
+        if (r.url().startsWith(origin) && !pathname.startsWith(base + '/') && pathname !== '/favicon.ico') outside.push(pathname)
+      })
+      const until = async (what, test) => {
+        let state
+        for (let i = 0; i < 50; i++) {
+          state = await s.state()
+          if (test(state)) return state
+          await new Promise((r) => setTimeout(r, 100))
+        }
+        assert.fail(what + ': ' + JSON.stringify(state))
+      }
+      await p.goto(`${origin}${base}/liascript/chat.html?/home/unit-2/text.pdf`)
+      const frame = p.frameLocator('#course')
+      await frame.locator('.textLayer :text("First page")').waitFor({ timeout: 8000 })
+      assert.strictEqual((await until('page 1', (state) => state.page === 1)).title, '/home/unit-2/text.pdf')
+      await frame.locator('#next').click()
+      await until('page 2', (state) => state.page === 2)
+      await p.waitForFunction(() => location.hash === '#page=2')
+      const at = new URL(p.url())
+      assert.deepStrictEqual([at.pathname, at.search], [base + '/liascript/chat.html', '?/home/unit-2/text.pdf'])
+      await p.reload()
+      await frame.locator('.textLayer :text("Second page")').waitFor({ timeout: 8000 })
+      await until('after F5', (state) => state.page === 2 && state.connected)
+      await frame.locator('#find').fill('Third')
+      await frame.locator('#found', { hasText: '1 / 1' }).waitFor({ timeout: 5000 })
+      assert.strictEqual((await s.state()).connected, true)
+      const gone = await s.ask('goto', { file: 'unit-2/long.pdf', page: 20 })
+      assert.deepStrictEqual([gone.title, gone.page, gone.warning], ['/home/unit-2/long.pdf', 20, undefined])
+      assert.deepStrictEqual(outside, [])
+    } finally {
+      proxy.close()
+      proxy.closeAllConnections()
+    }
+  }
+}
+
+// on a phone the tools fit, and the chat in between changes nothing
+sections.pdfphone = async () => {
+  const s = await serve('README.md', '--pdf')
+  for (const width of [320, 390]) {
+    const p = await newPage({ width, height: 844, hasTouch: true, isMobile: true })
+    await p.goto(`${s.origin}/liascript/chat.html?/home/unit-2/long.pdf#page=20`)
+    const frame = p.frameLocator('#course')
+    await frame.locator('.page[data-page-number="20"] .textLayer :text("needle")').waitFor()
+    const size = () => frame.locator('#container').evaluate((el) => ({
+      page: document.getElementById('page').value,
+      width: Math.round(document.querySelector('.page').getBoundingClientRect().width),
+      fits: document.querySelector('.page').getBoundingClientRect().width <= el.clientWidth,
+      tools: document.getElementById('tools').scrollWidth <= innerWidth,
+      high: document.getElementById('tools').offsetHeight,
+      // smaller ones are hard to hit, below 16 px iOS zooms into a field
+      small: [...document.querySelectorAll('#tools button')].filter((b) => b.offsetHeight < 40 || b.offsetWidth < 40).length,
+      font: Math.min(...[...document.querySelectorAll('#tools input')].map((i) => parseFloat(getComputedStyle(i).fontSize))),
+    }))
+    const before = await size()
+    assert.deepStrictEqual({ ...before, width: 0, high: 0 }, { page: '20', width: 0, fits: true, tools: true, high: 0, small: 0, font: 16 }, width + '')
+    assert.ok(before.high <= 110, width + ': tools ' + before.high)
+
+    await frame.locator('.page[data-page-number="20"] .textLayer :text("needle")').evaluate((el) => getSelection().selectAllChildren(el))
+    await p.waitForTimeout(400)
+    await p.tap('#to-chat')
+    await p.waitForTimeout(600)
+    const hidden = await s.state()
+    assert.deepStrictEqual([hidden.page, hidden.selection], [20, 'Sheet 20 needle'], width + ': asked in the chat')
+    await p.tap('#to-course')
+    await p.waitForTimeout(600)
+    assert.deepStrictEqual(await size(), before, width + ': back from the chat')
+
+    // turned around
+    await p.setViewportSize({ width: 740, height: width })
+    await p.waitForTimeout(600)
+    const turned = await size()
+    assert.ok(turned.fits && turned.width > before.width && turned.page === '20', JSON.stringify(turned))
+    await p.context().close()
+  }
+}
+
+// goto opens a PDF and turns its pages
+sections.goto = async () => {
+  // refused before a browser could open
+  const plain = await serve('README.md')
+  assert.match((await plain.ask('goto', { file: 'unit-2/text.pdf' })).error, /--pdf/)
+  assert.match((await plain.ask('goto', { page: 2 })).error, /--pdf/)
+
+  const s = await serve('README.md', '--pdf')
+  assert.match((await s.ask('goto', { page: 2 })).error, /no PDF is open/)
+  const p = await openShell(`${s.origin}/liascript/chat.html?${s.origin}/README.md`)
+  const frame = p.frameLocator('#course')
+  // goto opens a real browser without a shell
+  async function go(args) {
+    assert.strictEqual((await s.state()).connected, true)
+    return s.ask('goto', args)
+  }
+  for (let i = 0; i < 50 && (await s.state()).file !== 'README.md'; i++) await new Promise((r) => setTimeout(r, 100))
+
+  for (const [args, message] of [
+    [{ page: 2 }, /no PDF is open/],
+    [{ file: 'unit-2/text.pdf', page: 0 }, /page must be/],
+    [{ file: 'unit-2/text.pdf', page: 2, slide: 2 }, /combines/],
+    [{ file: 'unit-2/text.pdf', section: '# A' }, /combines/],
+    [{ url: 'https://example.org/', page: 2 }, /combines/],
+    [{ file: 'README.md', page: 2 }, /\.pdf/],
+    [{ file: '../x.pdf' }, /below root/],
+    [{ file: '/etc/x.pdf' }, /below root/],
+    [{ file: 'unit-2/missing.pdf' }, /no such file/],
+  ]) assert.match((await go(args)).error || 'no error', message, JSON.stringify(args))
+
+  // from a course
+  let state = await go({ file: 'unit-2/long.pdf', page: 20 })
+  assert.deepStrictEqual([state.title, state.page, state.file, state.warning], ['/home/unit-2/long.pdf', 20, '', undefined])
+  assert.strictEqual((await p.textContent('#path .file')).trim(), 'long.pdf')
+
+  // the open one is not loaded again
+  await (await course(p)).evaluate(() => (window.__mark = true))
+  state = await go({ page: 33 })
+  assert.deepStrictEqual([state.page, state.warning], [33, undefined])
+  state = await go({ file: 'unit-2/long.pdf', page: 5 })
+  assert.deepStrictEqual([state.page, state.warning], [5, undefined])
+  assert.strictEqual(await (await course(p)).evaluate(() => window.__mark), true)
+  // it is there already: no report comes, no long wait
+  const start = Date.now()
+  state = await go({ page: 5 })
+  assert.deepStrictEqual([state.page, state.warning], [5, undefined])
+  assert.ok(Date.now() - start < 4000, 'waited ' + (Date.now() - start))
+
+  // another one, from its first page
+  state = await go({ file: 'unit-2/a #1?.pdf' })
+  assert.deepStrictEqual([state.title, state.page, state.warning], ['/home/unit-2/a #1?.pdf', 1, undefined])
+  await frame.locator('.textLayer :text("Odd name")').waitFor()
+  state = await go({ page: 9 })
+  assert.strictEqual(state.page, 1)
+  assert.match(state.warning, /page 1/, 'no such page')
+
+  // and back to a course
+  state = await go({ file: 'README.md', slide: 2 })
+  assert.deepStrictEqual([state.file, state.slide, state.page], ['README.md', 2, 0])
+}
+
+// Claude Code's Monitor cuts a line at about 500 characters: a long selection
+// must not push out the page and the question
+sections.events = async () => {
+  const s = await serve('README.md')
+  let lines = ''
+  const watch = http.get((await s.state()).events, (res) => res.on('data', (chunk) => (lines += chunk)))
+  await new Promise((r) => setTimeout(r, 300))
+  const p = await newPage()
+  await p.goto(s.origin + '/liascript/bar.js')
+  async function chat(text, selection) {
+    lines = ''
+    await p.evaluate((body) => fetch('/agent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }), { type: 'chat', params: { text }, context: { file: '', title: '/home/uploads/prolog.pdf', page: 20, selection } })
+    for (let i = 0; i < 30 && !lines.includes('"type":"chat"'); i++) await new Promise((r) => setTimeout(r, 100))
+    return lines.split('\n').find((line) => line.includes('"type":"chat"'))
+  }
+
+  const long = 'Vorfahr '.repeat(120)
+  const line = await chat('What does this mean?', long)
+  assert.ok(line.length < 500, line.length + ': ' + line)
+  const event = JSON.parse(line)
+  assert.strictEqual(event.context.page, 20)
+  assert.strictEqual(event.context.selection, long.slice(0, 150))
+  assert.strictEqual(event.context.selection_length, long.length)
+  assert.strictEqual(event.params.text, 'What does this mean?')
+
+  // whole everywhere else
+  assert.strictEqual((await s.state()).selection, long)
+  let waited
+  do waited = await s.ask('wait_for_event', { timeout_s: 0 })
+  while (!waited.timeout && waited.type !== 'chat')
+  assert.strictEqual(waited.context.selection, long)
+  assert.strictEqual('selection_length' in waited.context, false)
+
+  // a short one stays as it is
+  const short = JSON.parse(await chat('And this?', 'rot(X)'))
+  assert.strictEqual(short.context.selection, 'rot(X)')
+  assert.strictEqual('selection_length' in short.context, false)
+  watch.destroy()
 }
 
 async function main() {

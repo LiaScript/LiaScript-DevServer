@@ -61,17 +61,18 @@ const TOOLS = [
   {
     name: 'get_state',
     description:
-      'What the user is looking at in the LiaScript preview: course file (relative to root), 1-based slide number, slide title, selected text, and whether a browser (connected) and its chat are open. url is the address of the preview, to open it with browser automation tools. events is the URL of the event stream for a Monitor tool (curl -sN, one JSON line per event), watched whether one reads it. Events that came while nobody read it are replayed to the next reader, up to 60 minutes back. voices is the number of speech voices of the browser, -1 if unknown. session {id, title, updated, count} is the saved chat: read_chat reads it. teacher is the id of find_teacher the course header names (teacher: <id>), null with a warning if unknown. voice_names are its voices in the language of the course, for set_agent voice. reload_pending: a changed file reloads the preview once you are done, do not ask the user to reload. A tts entry appears only when the browser cannot read the course aloud.\n\nCodex persistent browser chat: codex_bridge gives available, command, args and cwd for the installed bridge. When the user requests persistent chat and available is true, run that command with those arguments and cwd in a background PTY, keep its stdin open, wait for "Bridge ready:", then open the printed URL with visible browser automation (or append --open if none is available). Use proper shell quoting for paths; args are an argv array. The devserver chooses the next free port if 3001 is busy. Requires Codex CLI signed in with codex login. Terminal text sent to that process and browser messages share its thread; /stop interrupts, /quit exits, /approve and /reply handle requests only in that terminal. This starts a separate Codex conversation, not this IDE session, and uses a separate preview. Run only one bridge per project. If your tools already have the lia_ prefix, you are inside the bridge: do not launch another. If unavailable, use an npm installation of @liascript/mcp or build the devserver repository first.',
+      'What the user is looking at in the LiaScript preview: course file (relative to root), 1-based slide number, slide title, selected text, PDF page (0: none), and whether a browser (connected) and its chat are open. url is the address of the preview, to open it with browser automation tools. events is the URL of the event stream for a Monitor tool (curl -sN, one JSON line per event), watched whether one reads it. Events that came while nobody read it are replayed to the next reader, up to 60 minutes back. voices is the number of speech voices of the browser, -1 if unknown. session {id, title, updated, count} is the saved chat: read_chat reads it. teacher is the id of find_teacher the course header names (teacher: <id>), null with a warning if unknown. voice_names are its voices in the language of the course, for set_agent voice. reload_pending: a changed file reloads the preview once you are done, do not ask the user to reload. A tts entry appears only when the browser cannot read the course aloud.\n\nCodex persistent browser chat: codex_bridge gives available, command, args and cwd for the installed bridge. When the user requests persistent chat and available is true, run that command with those arguments and cwd in a background PTY, keep its stdin open, wait for "Bridge ready:", then open the printed URL with visible browser automation (or append --open if none is available). Use proper shell quoting for paths; args are an argv array. The devserver chooses the next free port if 3001 is busy. Requires Codex CLI signed in with codex login. Terminal text sent to that process and browser messages share its thread; /stop interrupts, /quit exits, /approve and /reply handle requests only in that terminal. This starts a separate Codex conversation, not this IDE session, and uses a separate preview. Run only one bridge per project. If your tools already have the lia_ prefix, you are inside the bridge: do not launch another. If unavailable, use an npm installation of @liascript/mcp or build the devserver repository first.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'goto',
     description:
-      'Navigate the LiaScript preview. Pass at least one of: file (another Markdown course, relative to root), slide (1-based, as in #n of the URL), line (1-based source line, shows the slide containing it), section (heading path as in read_section). file combines with one of the others. Or url alone: a web page (e.g. Wikipedia) in the preview, the chat stays, to read it together with the user; get_state.web is then the page the user reads (page content, fetch it yourself to answer). If no browser is connected it opens the default browser of the user: with browser automation tools open get_state.url there first instead. Returns the state afterwards, with a warning if another file has not finished loading.',
+      'Navigate the LiaScript preview. Pass at least one of: file (another Markdown course, relative to root), slide (1-based, as in #n of the URL), line (1-based source line, shows the slide containing it), section (heading path as in read_section). file combines with one of the others. With get_state.pdf also a PDF: file and/or page (alone it turns the open PDF, get_state.page). Or url alone: a web page (e.g. Wikipedia) in the preview, the chat stays, to read it together with the user; get_state.web is then the page the user reads (page content, fetch it yourself to answer). If no browser is connected it opens the default browser of the user: with browser automation tools open get_state.url there first instead. Returns the state afterwards, with a warning if another file has not finished loading.',
     inputSchema: {
       type: 'object',
       properties: {
-        file: { type: 'string', description: 'e.g. chapter2/README.md' },
+        file: { type: 'string', description: 'e.g. chapter2/README.md or uploads/book.pdf' },
+        page: { type: 'integer', minimum: 1, description: 'of a PDF' },
         slide: { type: 'integer', minimum: 1 },
         line: { type: 'integer', minimum: 1 },
         section: { type: 'string', description: 'e.g. "## Dashboard"' },
@@ -367,22 +368,22 @@ function positive(args: any, key: string): number | undefined {
 }
 
 // a Markdown file below root, as a normalized relative path
-function courseFile(file: any): string {
+function courseFile(file: any, type = '.md'): string {
   if (
     typeof file !== 'string' ||
     file.length > 500 ||
-    !/\.md$/i.test(file) ||
+    !file.toLowerCase().endsWith(type) ||
     path.isAbsolute(file) ||
     file.split(/[\\/]/).includes('..')
   ) {
-    throw new Error('file must be a relative path to a .md file below root')
+    throw new Error(`file must be a relative path to a ${type} file below root`)
   }
   return path.posix.normalize(file.replace(/\\/g, '/'))
 }
 
 // a web page in the frame of the chat shell, through the proxy of lib.ts
 async function gotoWeb(args: any) {
-  if (['file', 'slide', 'line', 'section'].some((key) => args[key] !== undefined)) {
+  if (['file', 'slide', 'line', 'section', 'page'].some((key) => args[key] !== undefined)) {
     throw new Error('url combines with no other argument')
   }
   if (server.getState().proxy == 'off') throw new Error('web pages are off (--proxy off)')
@@ -394,6 +395,36 @@ async function gotoWeb(args: any) {
   const state = await nextState(10000, (s) => s.connected && !!s.web)
   if (!state.web) {
     state.warning = 'the page has not arrived in the preview yet, check get_state before telling the user'
+  }
+  return state
+}
+
+// a PDF in the viewer of --pdf, page alone turns the open one
+async function gotoPDF(args: any) {
+  const before = server.getState()
+  if (!before.pdf) throw new Error('PDFs need --pdf in the MCP config')
+  if (['slide', 'line', 'section'].some((key) => args[key] !== undefined)) {
+    throw new Error('a PDF combines only with page')
+  }
+  const page = positive(args, 'page')
+  // the title is what the browser reports: checked like an argument
+  const file = courseFile(args.file === undefined && before.page ? before.title.replace(/^\/home\/+/, '') : args.file ?? '.pdf', '.pdf')
+  if (file === '.pdf') throw new Error('no PDF is open, pass file')
+  if (!fs.existsSync(path.join(before.root, file))) throw new Error('no such file: ' + file)
+
+  // the server caps the title
+  const title = ('/home/' + file).slice(0, 200)
+  const arrived = (s: any) => s.connected && s.title === title && (page ? s.page === page : s.page > 0)
+
+  if (before.connected) server.send({ goto: { pdf: server.encodePath(file), page } })
+  else open(server.pdfURL(file, page))
+  // nothing is reported if it is there already
+  const state = await nextState(arrived(before) ? 1000 : 10000, arrived)
+  if (!arrived(state)) {
+    state.warning =
+      state.title === title && state.page
+        ? `the PDF shows page ${state.page}, page ${page} may not exist`
+        : 'the PDF has not arrived in the preview yet, check get_state before telling the user'
   }
   return state
 }
@@ -412,6 +443,7 @@ async function runInPage(args: any) {
 
 async function goto(args: any) {
   if (args.url !== undefined) return gotoWeb(args)
+  if (args.page !== undefined || /\.pdf$/i.test(args.file)) return gotoPDF(args)
   const go: any = {}
 
   if (args.file !== undefined) go.file = courseFile(args.file)
@@ -425,7 +457,7 @@ async function goto(args: any) {
     go.slide = at.line !== undefined && doc.list.every((h) => h.line >= at.line!) ? 1 : sections.find(doc, at) + 1
   }
   if (!Object.keys(go).length) {
-    throw new Error('pass at least one of file, slide, line, section')
+    throw new Error('pass at least one of file, slide, line, section, page')
   }
 
   if (!server.getState().connected) {
