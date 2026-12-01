@@ -304,11 +304,13 @@ pathBar.addEventListener('click', function (e) {
 // comes back to them. Links of a course to files open in the frame (bar.js).
 var clicks = Bar.clicks(course, BASE)
 
-function showFile(search, hash, title) {
+function showFile(search, hash, title, reports) {
   if (!Bar.isHome(search)) return
   history.replaceState(null, '', location.pathname + search + hash)
   // an image, a text or a PDF has no title
   document.title = title || Bar.parse(search, BASE).file
+  // the viewer of --pdf (pdf.js) does it itself, with page and selection
+  if (reports) return
   var where = search.slice(1).split('?')[0]
   try {
     where = decodeURIComponent(where)
@@ -321,9 +323,10 @@ function readFile() {
   try {
     var at = course.contentWindow.location
     var title = course.contentDocument.title
+    var reports = course.contentDocument.documentElement.dataset.viewer == 'pdf'
     // this origin again, no web page
     web = ''
-    showFile(Bar.searchOf(at, BASE), at.hash, title)
+    showFile(Bar.searchOf(at, BASE), at.hash, title, reports)
     return true
   } catch (e) {
     return false

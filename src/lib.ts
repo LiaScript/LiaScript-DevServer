@@ -154,7 +154,8 @@ var player = '/view'
 // --test: the course in the player of the LiaScript website
 const ONLINE = 'https://LiaScript.github.io/course/'
 // web: the address of a web page the shell shows instead of a course
-const state = { root: '', file: '', slide: 1, title: '', selection: '', web: '' }
+// page: of the PDF in the viewer of --pdf, else 0
+const state = { root: '', file: '', slide: 1, title: '', selection: '', web: '', page: 0 }
 // the proxy of the web pages, a server and origin of its own (src/web.ts),
 // or hammerhead's with --proxy full (src/full.ts)
 export const PROXY = ['off', 'read', 'full']
@@ -510,6 +511,12 @@ const SHOWN = [
   'application/pdf',
 ]
 
+// the viewer of --pdf: pdf.js decodes images with wasm, sets styles and loads
+// the fonts and images of the PDF as blobs
+const PDF_CSP =
+  "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; " +
+  "style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; frame-ancestors 'self'"
+
 // no NUL in the first 8 KB, the test of git and grep
 function isText(file: string) {
   const buffer = Buffer.alloc(8192)
@@ -633,6 +640,7 @@ export async function start(
   agent?: boolean,
   watch?: string[],
   proxy?: string,
+  pdf?: boolean,
 ) {
   port = port || 3000
   hostname = hostname || 'localhost'
@@ -933,6 +941,14 @@ export async function start(
             ? originOf(req) + '/liascript/index.html?' + originOf(req) + '/' + file
             : courseURL(courseOrigin(req), file),
         )
+      } else if (
+        pdf && agent && dest === 'iframe' && !req.headers['x-lia-origin'] && /\.pdf$/i.test(currentPath)
+      ) {
+        // at the address of the PDF, so the bar and F5 work as ever; its
+        // fetch of the same address gets the file. What a PDF brings along
+        // must not run in this origin.
+        res.setHeader('Content-Security-Policy', PDF_CSP)
+        sendView(res, 'pdf.html')
       } else {
         // the listing is for looking at a file: a LICENSE, .py or .ts was a
         // download (octet-stream, video/mp2t), every text shows as text. No
@@ -1039,7 +1055,7 @@ export async function start(
   // the device preview open.
   if (agent) {
     app.get(
-      '/liascript/:file(chat.html|chat-devices.html|chat.js|chat.css|avatar.js|teachers.js|activity.js|agent.js|nested.js|phone.js)',
+      '/liascript/:file(chat.html|chat-devices.html|chat.js|chat.css|avatar.js|teachers.js|activity.js|agent.js|nested.js|phone.js|pdf.js)',
       function (req: express.Request, res: express.Response) {
         res.sendFile(req.params.file.replace('-devices', ''), {
           root: path.resolve(path.join(dirname, 'views')),
@@ -1086,6 +1102,13 @@ export async function start(
         })
       },
     )
+
+    // pdf.js of the viewer, copied by `npm run pdfjs`
+    app.get('/liascript/pdfjs/*', function (req: express.Request, res: express.Response) {
+      res.sendFile(req.params[0], { root: path.resolve(path.join(dirname, 'views/pdfjs')) }, (err) => {
+        if (err && !res.headersSent) res.sendStatus(404)
+      })
+    })
 
     // the 📱 of the chat: {on}, only a tab on this machine
     app.post('/share', function (req: express.Request, res: express.Response) {
@@ -1178,6 +1201,7 @@ export async function start(
         state.title = text(c.title, 200)
         state.selection = text(c.selection, 2000)
         state.web = text(c.web, 2000)
+        state.page = Number.isInteger(c.page) && c.page > 0 ? Math.min(c.page, 99999) : 0
         if (Number.isInteger(c.voices) && c.voices >= 0) {
           speech.voices = Math.min(c.voices, 9999)
         }
@@ -1543,8 +1567,8 @@ function isFree(port: number, host?: string): Promise<boolean> {
 
 // what the user looks at, web only while it is a web page
 function eventContext() {
-  const { root, web, ...context } = state
-  return web ? { ...context, web } : context
+  const { root, web, page, ...context } = state
+  return { ...context, ...(web ? { web } : {}), ...(page ? { page } : {}) }
 }
 
 function text(value: any, max: number): string {

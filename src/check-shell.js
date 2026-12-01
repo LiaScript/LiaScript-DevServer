@@ -45,6 +45,24 @@ trailer<</Root 1 0 R>>
 %%EOF
 `)
 
+// three pages of text, without an xref table: pdf.js rebuilds it
+const PAGES = ['First page', 'Second page', 'Third page']
+write('unit-2/text.pdf', `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[${PAGES.map((_, i) => `${10 + i} 0 R`).join(' ')}]/Count 3>>endobj
+3 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
+${PAGES.map((text, i) => {
+  const draw = `BT /F1 24 Tf 40 500 Td (${text}) Tj ET`
+  return `${10 + i} 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 600]/Resources<</Font<</F1 3 0 R>>>>/Contents ${20 + i} 0 R>>endobj
+${20 + i} 0 obj<</Length ${draw.length}>>stream
+${draw}
+endstream endobj`
+}).join('\n')}
+trailer<</Root 1 0 R>>
+%%EOF
+`)
+write('unit-2/broken.pdf', 'no PDF')
+
 const servers = []
 
 function freePort() {
@@ -59,10 +77,10 @@ function freePort() {
 }
 
 // one request, redirects are not followed
-function get(url) {
+function get(url, headers = {}) {
   return new Promise((resolve, reject) => {
     http
-      .get(url, (res) => {
+      .get(url, { headers }, (res) => {
         res.resume()
         res.on('end', () => resolve(res))
       })
@@ -76,7 +94,13 @@ async function serve(input, ...args) {
   const child = spawn(process.execPath, [path.join(ROOT, 'dist/index.js'), '--mcp', '-p', port, '-i', input, ...args], {
     cwd: PROJECT,
     env: { ...process.env, HOME, USERPROFILE: HOME, XDG_CONFIG_HOME: path.join(HOME, '.config') },
-    stdio: ['pipe', 'ignore', 'pipe'],
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
+  const answers = new Map()
+  require('readline').createInterface({ input: child.stdout }).on('line', (line) => {
+    const msg = JSON.parse(line)
+    answers.get(msg.id)?.(msg)
+    answers.delete(msg.id)
   })
   let err = ''
   child.stderr.on('data', (c) => (err += c))
@@ -88,7 +112,12 @@ async function serve(input, ...args) {
       // a call of the agent, its answer is not needed
       const call = (method, params) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) + '\n')
       call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'check', version: '0' } })
-      return { port, origin, tool: (name, args) => call('tools/call', { name, arguments: args }) }
+      const state = () =>
+        new Promise((resolve) => {
+          answers.set(id + 1, (msg) => resolve(JSON.parse(msg.result.content[0].text)))
+          call('tools/call', { name: 'get_state', arguments: {} })
+        })
+      return { port, origin, state, tool: (name, args) => call('tools/call', { name, arguments: args }) }
     }
     if (child.exitCode !== null) break
     await new Promise((r) => setTimeout(r, 100))
@@ -820,6 +849,106 @@ sections.arrows = async () => {
       }
   console.log(`  ${compared} of ${states} arrows compared`)
   assert.ok(compared > states / 2, 'most states must be comparable')
+}
+
+// --pdf: the agent knows the page and the selection of a PDF
+sections.pdf = async () => {
+  const IFRAME = { 'Sec-Fetch-Dest': 'iframe' }
+  const type = async (s, headers) => (await get(s.origin + '/home/unit-2/text.pdf', headers)).headers['content-type']
+
+  const plain = await serve('README.md')
+  assert.match(await type(plain, IFRAME), /application\/pdf/, 'without --pdf the viewer of the browser')
+
+  const s = await serve('README.md', '--pdf')
+  assert.match(await type(s, IFRAME), /text\/html/, 'the viewer in the frame')
+  assert.match(await type(s, { 'Sec-Fetch-Dest': 'empty' }), /application\/pdf/, 'the file for its fetch')
+  assert.match(
+    await type(s, { ...IFRAME, 'X-Lia-Origin': 'https://liascript.github.io/share/tab-x' }),
+    /application\/pdf/, 'not through --share yet')
+
+  // what get_state says, once it fits
+  async function until(what, test) {
+    let state
+    for (let i = 0; i < 50; i++) {
+      state = await s.state()
+      if (test(state)) return state
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    assert.fail(what + ': ' + JSON.stringify(state))
+  }
+
+  const p = await newPage()
+  const problems = []
+  p.on('pageerror', (e) => problems.push(e.message))
+  p.on('console', (m) => /Content Security Policy|pdf/i.test(m.text()) && m.type() === 'error' && problems.push(m.text()))
+  await p.goto(`${s.origin}/liascript/chat.html?/home/unit-2/text.pdf`)
+  const frame = p.frameLocator('#course')
+  await frame.locator('.textLayer :text("First page")').waitFor()
+  assert.strictEqual(await frame.locator('#pages').textContent(), '3')
+  const first = await until('first page', (state) => state.page === 1)
+  assert.strictEqual(first.title, '/home/unit-2/text.pdf')
+  assert.strictEqual(first.file, '')
+  assert.strictEqual((await p.textContent('#path .file')).trim(), 'text.pdf')
+
+  // turning pages
+  await frame.locator('#next').click()
+  await until('next', (state) => state.page === 2)
+  await frame.locator('#page').fill('3')
+  await frame.locator('#page').press('Enter')
+  await until('typed', (state) => state.page === 3)
+  await frame.locator('#page').fill('99')
+  await frame.locator('#page').press('Enter')
+  assert.strictEqual(await frame.locator('#page').inputValue(), '3', 'no such page')
+  await frame.locator('#previous').click()
+  await until('previous', (state) => state.page === 2)
+
+  // zoom
+  const width = async () => (await frame.locator('.page').first().boundingBox()).width
+  const before = await width()
+  await frame.locator('#in').click()
+  assert.ok((await width()) > before, 'larger')
+  await frame.locator('#out').click()
+  await frame.locator('#out').click()
+  assert.ok((await width()) < before, 'smaller')
+  await frame.locator('#fit').click()
+  assert.ok(Math.abs((await width()) - before) < 2, 'the width of the window')
+  await until('zoom keeps the page', (state) => state.page === 2)
+
+  // F5 comes back to the page
+  await p.waitForFunction(() => location.hash === '#page=2')
+  await p.reload()
+  await frame.locator('.textLayer :text("Second page")').waitFor()
+  await until('after F5', (state) => state.page === 2)
+
+  // the selection, also while the user types in the chat
+  await frame.locator('.textLayer :text("Second page")').evaluate((el) => getSelection().selectAllChildren(el))
+  await p.click('#say')
+  const selected = await until('selection', (state) => state.selection)
+  assert.strictEqual(selected.selection, 'Second page')
+  assert.strictEqual(selected.page, 2)
+  assert.strictEqual(selected.title, '/home/unit-2/text.pdf')
+
+  // something else forgets both
+  await p.click('#path .folders a')
+  const listing = await until('listing', (state) => state.title === '/home/unit-2')
+  assert.strictEqual(listing.page, 0)
+  assert.strictEqual(listing.selection, '')
+
+  // the page is a number, whatever the browser sends
+  for (const [sent, page] of [['x', 0], [-1, 0], [1.5, 0], [7, 7], [1e12, 99999]]) {
+    await p.evaluate((page) => fetch('/agent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'state', context: { file: '', title: 'x', page } }),
+    }), sent)
+    assert.strictEqual((await s.state()).page, page, String(sent))
+  }
+  assert.deepStrictEqual(problems, [])
+
+  // a file that is no PDF says so
+  await p.goto(`${s.origin}/liascript/chat.html?/home/unit-2/broken.pdf`)
+  await frame.locator('#error:visible').waitFor()
+  await until('a broken file', (state) => state.title === '/home/unit-2/broken.pdf' && state.page === 0)
 }
 
 async function main() {

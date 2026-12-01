@@ -39,6 +39,9 @@ Two build outputs come from the same `lib.ts` code for different consumers:
 - `dist/lib.js` (+ `.d.ts`) — plain tsc output, importable as a library (`server.init(...)`, `server.start(...)`) by
   other Node programs that want to embed the dev server
 
+`npm run pdfjs` (first step of `build`) copies what `--pdf` needs of the devDependency `pdfjs-dist` (legacy build,
+its license, fonts and decoders) to `views/pdfjs/`, in `.gitignore` like `views/teachers.js`, and not through parcel.
+
 A third, `views/teachers.js`, is the parcel target `teachers` (browser, global, entry `src/teachers/teachers.ts`): the
 catalog of the teacher personas and their DiceBear portraits for the chat. It is a build artefact (`.gitignore`) and
 still ships, because npm reads `.npmignore`. DiceBear is ESM only and a devDependency: never import it outside
@@ -98,6 +101,13 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
     `pdfjs.disabled: false`, else it downloads a PDF. In the frame of the share page
     `view.html` shows its bar too (`framed()`: it has a folder, `BASE`, and can read a `frameElement` other than
     `#frame`), the script of `views/layouts/index.hbs` does the same for a listing.
+  - `--pdf` (12th parameter of `start()`, agent mode only, experimental, default off): the viewers of the browsers
+    tell nobody page and selection, so `/home/….pdf` with `Sec-Fetch-Dest: iframe` answers with `views/pdf.html` at
+    the same address (own CSP, `PDF_CSP`). Its `fetch` of this address gets the file. `views/pdf.js` (pdf.js) reports
+    `{file: '', title, page, selection}` like `agent.js` and keeps `#page=n` in the frame and the shell for F5;
+    `data-viewer="pdf"` keeps `showFile()` of `chat.js` from overwriting that. `state.page` is 0 without a PDF and in
+    the event context only while set. Not through `--share` (`x-lia-origin`), no search, print or download yet.
+    The check is the section `pdf` of `src/check-shell.js`.
   - Optional live reload (`--live`): uses `chokidar` to watch the target folder (also the folder of a single input
     file) and the `reload` npm package to push browser refreshes. chokidar 4 has no globs, so `ignored()` skips
     hidden files and folders and `node_modules` below the root, and every file whose extension is missing from
