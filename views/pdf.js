@@ -1,12 +1,15 @@
 // The viewer of pdf.html. The ones of the browsers tell nobody the page and the
 // selection, this one reports them to the agent like agent.js does for a course.
-// shortcut: no print, download, phone or --share, add them before it
-// replaces the viewer of the browser.
+// shortcut: no print or download, add them before it replaces the viewer of
+// the browser.
 
 // first: pdf_viewer.mjs takes it from globalThis.pdfjsLib
 import { getDocument, GlobalWorkerOptions, normalizeUnicode } from './pdfjs/pdf.min.mjs'
 import { EventBus, FindState, LinkTarget, PDFFindController, PDFLinkService, PDFViewer } from './pdfjs/pdf_viewer.mjs'
 
+// the folder of this server, '' but for --share
+const BASE = new URL('..', import.meta.url).pathname.slice(0, -1)
+const address = location.pathname.slice(BASE.length)
 const lib = (file) => new URL('./pdfjs/' + file, import.meta.url).href
 const $ = (id) => document.getElementById(id)
 const number = $('page')
@@ -19,7 +22,7 @@ const findController = new PDFFindController({ eventBus, linkService })
 const viewer = new PDFViewer({ container: $('container'), viewer: $('viewer'), eventBus, linkService, findController })
 linkService.setViewer(viewer)
 
-let title = location.pathname
+let title = address
 try {
   title = decodeURIComponent(title)
 } catch (e) {}
@@ -44,10 +47,10 @@ function report() {
       try {
         if (parent !== window)
           parent.history.replaceState(
-            null, '', parent.location.pathname + '?' + location.pathname + location.search + location.hash)
+            null, '', parent.location.pathname + '?' + address + location.search + location.hash)
       } catch (e) {}
     }
-    fetch('/agent', {
+    fetch(BASE + '/agent', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

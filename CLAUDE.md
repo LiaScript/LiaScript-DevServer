@@ -102,16 +102,18 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
     `view.html` shows its bar too (`framed()`: it has a folder, `BASE`, and can read a `frameElement` other than
     `#frame`), the script of `views/layouts/index.hbs` does the same for a listing.
   - `--pdf` (12th parameter of `start()`, agent mode only, experimental, default off): the viewers of the browsers
-    tell nobody page and selection, so `/home/….pdf` with `Sec-Fetch-Dest: iframe` answers with `views/pdf.html` at
+    tell nobody page and selection, so `/home/….pdf` in a frame (`Sec-Fetch-Dest: iframe`, without that header an
+    `Accept` with `text/html`) answers with `views/pdf.html` at
     the same address (own CSP, `PDF_CSP`). Its `fetch` of this address gets the file. `views/pdf.js` (pdf.js) reports
     `{file: '', title, page, selection}` like `agent.js` and keeps `#page=n` in the frame and the shell for F5;
     `data-viewer="pdf"` keeps `showFile()` of `chat.js` from overwriting that. `state.page` is 0 without a PDF and in
-    the event context only while set. Not through `--share` (`x-lia-origin`), no print or download yet.
+    the event context only while set. Through `--share` the server puts the folder of the tab into `pdf.html`, `pdf.js` takes it from its own address
+    (`BASE`) and leaves it out of what it reports. No print or download yet.
     The search is the one of pdf.js (`PDFFindController`): the browser's finds nothing on pages that are not rendered.
     `goto` takes `page` and a `.pdf` as `file` (`gotoPDF()` in `mcp.ts`, only with `getState().pdf`) and sends
     `{goto: {pdf, page}}`, not `file`, which the player would open as a course; `chat.js` sets the frame's address,
-    so the same PDF only changes its `#page`. The checks are the sections `pdf`, `find` and `goto` of
-    `src/check-shell.js`.
+    so the same PDF only changes its `#page`. The checks are the sections `pdf`, `find`, `pdfshare` (behind a
+    path, no WebRTC), `pdfphone` and `goto` of `src/check-shell.js`.
   - Optional live reload (`--live`): uses `chokidar` to watch the target folder (also the folder of a single input
     file) and the `reload` npm package to push browser refreshes. chokidar 4 has no globs, so `ignored()` skips
     hidden files and folders and `node_modules` below the root, and every file whose extension is missing from

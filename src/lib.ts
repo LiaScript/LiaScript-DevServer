@@ -899,6 +899,10 @@ export async function start(
     // own address. Over http in the network browsers do not send this header,
     // there the script of the layout opens the view.
     res.vary('Sec-Fetch-Dest')
+    // who sends none (plain http, an older share page): a page or frame asks
+    // for html, the fetch of the PDF viewer for anything
+    if (pdfViewer) res.vary('Accept')
+    const inFrame = dest ? dest === 'iframe' : /text\/html/.test(req.headers.accept || '')
     const isCourse =
       stats.isFile() && req.params[0].toLocaleLowerCase().endsWith('.md')
     if (
@@ -956,14 +960,17 @@ export async function start(
             ? originOf(req) + '/liascript/index.html?' + originOf(req) + '/' + file
             : courseURL(courseOrigin(req), file),
         )
-      } else if (
-        pdfViewer && dest === 'iframe' && !req.headers['x-lia-origin'] && /\.pdf$/i.test(currentPath)
-      ) {
+      } else if (pdfViewer && inFrame && /\.pdf$/i.test(currentPath)) {
         // at the address of the PDF, so the bar and F5 work as ever; its
         // fetch of the same address gets the file. What a PDF brings along
-        // must not run in this origin.
-        res.setHeader('Content-Security-Policy', PDF_CSP)
-        sendView(res, 'pdf.html')
+        // must not run in this origin. Through --share everything is below a
+        // folder, validOrigin() lets nothing into it that html would read.
+        const base = new URL(originOf(req)).pathname.replace(/\/$/, '')
+        fs.readFile(path.join(dirname, 'views/pdf.html'), 'utf8', (err: any, html: string) => {
+          if (err) return res.sendStatus(500)
+          res.set({ 'Content-Security-Policy': PDF_CSP, 'Cache-Control': 'no-cache' })
+          res.send(html.replace(/"\/liascript\//g, `"${base}/liascript/`))
+        })
       } else {
         // the listing is for looking at a file: a LICENSE, .py or .ts was a
         // download (octet-stream, video/mp2t), every text shows as text. No

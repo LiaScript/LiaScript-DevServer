@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- A PDF in the frame of the chat shell (--pdf). The server sends this page
-     at the address of the PDF. data-viewer: it reports itself, chat.js must not -->
+     at the address of the PDF, "/liascript/ with the folder of --share. data-viewer: it reports itself, chat.js must not -->
 <html lang="en" data-viewer="pdf">
   <head>
     <meta charset="utf-8" />
@@ -45,6 +45,31 @@
       }
       #tools .gap {
         width: 16px;
+      }
+      @media (pointer: coarse) {
+        #tools .gap {
+          display: none;
+        }
+        #tools button {
+          min-width: 40px;
+          height: 40px;
+        }
+        /* iOS zooms into a field with a smaller font */
+        #tools input {
+          height: 34px;
+          font-size: 16px;
+        }
+      }
+      @media (pointer: coarse) and (max-width: 767px) {
+        #tools {
+          gap: 4px;
+        }
+        #tools #page {
+          width: 3em;
+        }
+        #tools #find {
+          width: 7em;
+        }
       }
       main {
         position: relative;
