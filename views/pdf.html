@@ -9,19 +9,22 @@
     <style>
       :root {
         color-scheme: light dark;
-        --bar: 40px;
       }
       body {
+        display: grid;
+        grid-template-rows: auto 1fr;
+        height: 100dvh;
         margin: 0;
         font: 14px system-ui, sans-serif;
         background: light-dark(#d5dada, #262c2d);
       }
       #tools {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: center;
         gap: 6px;
-        height: var(--bar);
+        padding: 5px;
         background: light-dark(#f4f7f7, #1a2324);
       }
       #tools button {
@@ -33,13 +36,23 @@
         height: 24px;
         text-align: right;
       }
+      #tools #find {
+        width: 11em;
+        text-align: left;
+      }
+      #found {
+        min-width: 5em;
+      }
       #tools .gap {
         width: 16px;
+      }
+      main {
+        position: relative;
       }
       /* pdf.js needs it positioned absolutely */
       #container {
         position: absolute;
-        inset: var(--bar) 0 0;
+        inset: 0;
         overflow: auto;
       }
       #error {
@@ -58,10 +71,17 @@
       <button id="out" type="button" title="Zoom out" aria-label="Zoom out">−</button>
       <button id="in" type="button" title="Zoom in" aria-label="Zoom in">+</button>
       <button id="fit" type="button" title="Fit to width" aria-label="Fit to width">↔</button>
+      <span class="gap"></span>
+      <input id="find" type="search" placeholder="Find" aria-label="Find" />
+      <button id="back" type="button" title="Previous match" aria-label="Previous match">↑</button>
+      <button id="forward" type="button" title="Next match" aria-label="Next match">↓</button>
+      <output id="found" for="find"></output>
     </div>
-    <div id="container" tabindex="0">
-      <p id="error" role="alert" hidden></p>
-      <div id="viewer" class="pdfViewer"></div>
-    </div>
+    <main>
+      <div id="container" tabindex="0">
+        <p id="error" role="alert" hidden></p>
+        <div id="viewer" class="pdfViewer"></div>
+      </div>
+    </main>
   </body>
 </html>

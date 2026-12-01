@@ -157,7 +157,8 @@ update           fetch LiaAgent and the skills again,
                  everything, cookies, forms, single page apps; some
                  sites hang Firefox, the browser extension is safer)
     --pdf        experimental: PDFs in the chat of --mcp open in a
-                 viewer that tells the agent page and selection
+                 viewer that tells the agent page and selection,
+                 the agent can open them and turn their pages
 
 -r  --responsiveVoice  add optional responsiveVoice support,
                        or pass your own responsiveVoice key.

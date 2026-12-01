@@ -45,22 +45,25 @@ trailer<</Root 1 0 R>>
 %%EOF
 `)
 
-// three pages of text, without an xref table: pdf.js rebuilds it
-const PAGES = ['First page', 'Second page', 'Third page']
-write('unit-2/text.pdf', `%PDF-1.4
+// a page for each text, without an xref table: pdf.js rebuilds it
+const pdf = (texts) => `%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
-2 0 obj<</Type/Pages/Kids[${PAGES.map((_, i) => `${10 + i} 0 R`).join(' ')}]/Count 3>>endobj
+2 0 obj<</Type/Pages/Kids[${texts.map((_, i) => `${100 + i} 0 R`).join(' ')}]/Count ${texts.length}>>endobj
 3 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
-${PAGES.map((text, i) => {
+${texts.map((text, i) => {
   const draw = `BT /F1 24 Tf 40 500 Td (${text}) Tj ET`
-  return `${10 + i} 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 600]/Resources<</Font<</F1 3 0 R>>>>/Contents ${20 + i} 0 R>>endobj
-${20 + i} 0 obj<</Length ${draw.length}>>stream
+  return `${100 + i} 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 600]/Resources<</Font<</F1 3 0 R>>>>/Contents ${200 + i} 0 R>>endobj
+${200 + i} 0 obj<</Length ${draw.length}>>stream
 ${draw}
 endstream endobj`
 }).join('\n')}
 trailer<</Root 1 0 R>>
 %%EOF
-`)
+`
+write('unit-2/text.pdf', pdf(['First page', 'Second page', 'Third page']))
+// more pages than pdf.js renders at once
+write('unit-2/long.pdf', pdf(Array.from({ length: 40 }, (_, i) => 'Sheet ' + (i + 1) + ([19, 39].includes(i) ? ' needle' : ''))))
+write('unit-2/a #1?.pdf', pdf(['Odd name', 'Odd end']))
 write('unit-2/broken.pdf', 'no PDF')
 
 const servers = []
@@ -112,12 +115,15 @@ async function serve(input, ...args) {
       // a call of the agent, its answer is not needed
       const call = (method, params) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) + '\n')
       call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'check', version: '0' } })
-      const state = () =>
+      const ask = (name, args) =>
         new Promise((resolve) => {
-          answers.set(id + 1, (msg) => resolve(JSON.parse(msg.result.content[0].text)))
-          call('tools/call', { name: 'get_state', arguments: {} })
+          answers.set(id + 1, ({ result }) => {
+            const { text } = result.content[0]
+            resolve(result.isError ? { error: text } : JSON.parse(text))
+          })
+          call('tools/call', { name, arguments: args })
         })
-      return { port, origin, state, tool: (name, args) => call('tools/call', { name, arguments: args }) }
+      return { port, origin, ask, state: () => ask('get_state', {}), tool: (name, args) => call('tools/call', { name, arguments: args }) }
     }
     if (child.exitCode !== null) break
     await new Promise((r) => setTimeout(r, 100))
@@ -949,6 +955,166 @@ sections.pdf = async () => {
   await p.goto(`${s.origin}/liascript/chat.html?/home/unit-2/broken.pdf`)
   await frame.locator('#error:visible').waitFor()
   await until('a broken file', (state) => state.title === '/home/unit-2/broken.pdf' && state.page === 0)
+}
+
+// the search of the viewer, also on pages that are not rendered
+sections.find = async () => {
+  const s = await serve('README.md', '--pdf')
+  const p = await newPage()
+  await p.goto(`${s.origin}/liascript/chat.html?/home/unit-2/long.pdf`)
+  const frame = p.frameLocator('#course')
+  await frame.locator('.textLayer :text("Sheet 1")').first().waitFor()
+  assert.strictEqual(await frame.locator('.page[data-page-number="20"] .textLayer').count(), 0, 'not rendered yet')
+
+  const found = (text) => frame.locator('#found', { hasText: text }).waitFor({ timeout: 5000 })
+  const page = (n) => frame.locator('#container').evaluate((_, n) => new Promise((resolve, reject) => {
+    const input = document.getElementById('page')
+    let left = 50
+    const timer = setInterval(() => {
+      if (input.value === String(n)) resolve(clearInterval(timer))
+      else if (!--left) reject(new Error('page ' + input.value + ', not ' + n, clearInterval(timer)))
+    }, 100)
+  }), n)
+
+  // Ctrl+F is the search field, not that of the browser
+  await frame.locator('#container').focus()
+  await p.keyboard.press('Control+f')
+  assert.strictEqual(await frame.locator('#find').evaluate((el) => document.activeElement === el), true)
+  await p.keyboard.type('NEEDLE')
+  await found('1 / 2')
+  await page(20)
+  await frame.locator('.page[data-page-number="20"] .highlight.selected').waitFor()
+  await p.keyboard.press('Enter')
+  await found('2 / 2')
+  await page(40)
+  await p.keyboard.press('Shift+Enter')
+  await found('1 / 2')
+  await page(20)
+  await frame.locator('#forward').click()
+  await found('2 / 2')
+  await frame.locator('#back').click()
+  await found('1 / 2')
+
+  await frame.locator('#find').fill('haystack')
+  await found('No matches')
+  await frame.locator('#find').fill('needle')
+  await found('1 / 2')
+  await frame.locator('#find').press('Escape')
+  assert.strictEqual(await frame.locator('#find').inputValue(), '')
+  await frame.locator('.highlight').first().waitFor({ state: 'detached' })
+  assert.strictEqual(await frame.locator('#found').textContent(), '')
+  assert.strictEqual(await frame.locator('#container').evaluate((el) => document.activeElement === el), true, 'back to the pages')
+
+  // beside a wide chat the tools wrap and cover no page
+  await p.setViewportSize({ width: 800, height: 700 })
+  assert.strictEqual(await frame.locator('#tools').evaluate((el) =>
+    el.scrollWidth <= el.clientWidth &&
+    el.getBoundingClientRect().bottom <= document.querySelector('#container').getBoundingClientRect().top), true)
+}
+
+// goto opens a PDF and turns its pages
+sections.goto = async () => {
+  // refused before a browser could open
+  const plain = await serve('README.md')
+  assert.match((await plain.ask('goto', { file: 'unit-2/text.pdf' })).error, /--pdf/)
+  assert.match((await plain.ask('goto', { page: 2 })).error, /--pdf/)
+
+  const s = await serve('README.md', '--pdf')
+  assert.match((await s.ask('goto', { page: 2 })).error, /no PDF is open/)
+  const p = await openShell(`${s.origin}/liascript/chat.html?${s.origin}/README.md`)
+  const frame = p.frameLocator('#course')
+  // goto opens a real browser without a shell
+  async function go(args) {
+    assert.strictEqual((await s.state()).connected, true)
+    return s.ask('goto', args)
+  }
+  for (let i = 0; i < 50 && (await s.state()).file !== 'README.md'; i++) await new Promise((r) => setTimeout(r, 100))
+
+  for (const [args, message] of [
+    [{ page: 2 }, /no PDF is open/],
+    [{ file: 'unit-2/text.pdf', page: 0 }, /page must be/],
+    [{ file: 'unit-2/text.pdf', page: 2, slide: 2 }, /combines/],
+    [{ file: 'unit-2/text.pdf', section: '# A' }, /combines/],
+    [{ url: 'https://example.org/', page: 2 }, /combines/],
+    [{ file: 'README.md', page: 2 }, /\.pdf/],
+    [{ file: '../x.pdf' }, /below root/],
+    [{ file: '/etc/x.pdf' }, /below root/],
+    [{ file: 'unit-2/missing.pdf' }, /no such file/],
+  ]) assert.match((await go(args)).error || 'no error', message, JSON.stringify(args))
+
+  // from a course
+  let state = await go({ file: 'unit-2/long.pdf', page: 20 })
+  assert.deepStrictEqual([state.title, state.page, state.file, state.warning], ['/home/unit-2/long.pdf', 20, '', undefined])
+  assert.strictEqual((await p.textContent('#path .file')).trim(), 'long.pdf')
+
+  // the open one is not loaded again
+  await (await course(p)).evaluate(() => (window.__mark = true))
+  state = await go({ page: 33 })
+  assert.deepStrictEqual([state.page, state.warning], [33, undefined])
+  state = await go({ file: 'unit-2/long.pdf', page: 5 })
+  assert.deepStrictEqual([state.page, state.warning], [5, undefined])
+  assert.strictEqual(await (await course(p)).evaluate(() => window.__mark), true)
+  // it is there already: no report comes, no long wait
+  const start = Date.now()
+  state = await go({ page: 5 })
+  assert.deepStrictEqual([state.page, state.warning], [5, undefined])
+  assert.ok(Date.now() - start < 4000, 'waited ' + (Date.now() - start))
+
+  // another one, from its first page
+  state = await go({ file: 'unit-2/a #1?.pdf' })
+  assert.deepStrictEqual([state.title, state.page, state.warning], ['/home/unit-2/a #1?.pdf', 1, undefined])
+  await frame.locator('.textLayer :text("Odd name")').waitFor()
+  state = await go({ page: 9 })
+  assert.strictEqual(state.page, 1)
+  assert.match(state.warning, /page 1/, 'no such page')
+
+  // and back to a course
+  state = await go({ file: 'README.md', slide: 2 })
+  assert.deepStrictEqual([state.file, state.slide, state.page], ['README.md', 2, 0])
+}
+
+// Claude Code's Monitor cuts a line at about 500 characters: a long selection
+// must not push out the page and the question
+sections.events = async () => {
+  const s = await serve('README.md')
+  let lines = ''
+  const watch = http.get((await s.state()).events, (res) => res.on('data', (chunk) => (lines += chunk)))
+  await new Promise((r) => setTimeout(r, 300))
+  const p = await newPage()
+  await p.goto(s.origin + '/liascript/bar.js')
+  async function chat(text, selection) {
+    lines = ''
+    await p.evaluate((body) => fetch('/agent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }), { type: 'chat', params: { text }, context: { file: '', title: '/home/uploads/prolog.pdf', page: 20, selection } })
+    for (let i = 0; i < 30 && !lines.includes('"type":"chat"'); i++) await new Promise((r) => setTimeout(r, 100))
+    return lines.split('\n').find((line) => line.includes('"type":"chat"'))
+  }
+
+  const long = 'Vorfahr '.repeat(120)
+  const line = await chat('What does this mean?', long)
+  assert.ok(line.length < 500, line.length + ': ' + line)
+  const event = JSON.parse(line)
+  assert.strictEqual(event.context.page, 20)
+  assert.strictEqual(event.context.selection, long.slice(0, 150))
+  assert.strictEqual(event.context.selection_length, long.length)
+  assert.strictEqual(event.params.text, 'What does this mean?')
+
+  // whole everywhere else
+  assert.strictEqual((await s.state()).selection, long)
+  let waited
+  do waited = await s.ask('wait_for_event', { timeout_s: 0 })
+  while (!waited.timeout && waited.type !== 'chat')
+  assert.strictEqual(waited.context.selection, long)
+  assert.strictEqual('selection_length' in waited.context, false)
+
+  // a short one stays as it is
+  const short = JSON.parse(await chat('And this?', 'rot(X)'))
+  assert.strictEqual(short.context.selection, 'rot(X)')
+  assert.strictEqual('selection_length' in short.context, false)
+  watch.destroy()
 }
 
 async function main() {

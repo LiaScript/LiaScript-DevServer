@@ -158,6 +158,8 @@ const ONLINE = 'https://LiaScript.github.io/course/'
 const state = { root: '', file: '', slide: 1, title: '', selection: '', web: '', page: 0 }
 // the proxy of the web pages, a server and origin of its own (src/web.ts),
 // or hammerhead's with --proxy full (src/full.ts)
+// --pdf
+var pdfViewer = false
 export const PROXY = ['off', 'read', 'full']
 var proxyMode = 'read'
 var webOrigin = ''
@@ -487,6 +489,8 @@ export function getState() {
     view: agents.view,
     session: session && chats.summary(session),
     proxy: proxyMode,
+    // goto can open PDFs and turn their pages
+    ...(pdfViewer ? { pdf: true } : {}),
     ...(shared ? { share: shared } : {}),
     // a change waits for its reload, held while the agent works: title and
     // slide are those of the old version
@@ -538,6 +542,16 @@ export function playerURL(file: string, slide?: number) {
     encodeURI(file) +
     (slide ? '#' + slide : '')
   )
+}
+
+// a path as part of an address: # and ? belong to the names of the files
+export function encodePath(file: string): string {
+  return file.split('/').map(encodeURIComponent).join('/')
+}
+
+// the chat shell with a PDF in its frame
+export function pdfURL(file: string, page?: number) {
+  return origin + player + '?/home/' + encodePath(file) + (page ? '#page=' + page : '')
 }
 
 // the chat shell with a web page in its frame
@@ -646,6 +660,7 @@ export async function start(
   hostname = hostname || 'localhost'
   input = input || '.'
   liveReload = liveReload || !!watch
+  pdfViewer = !!(pdf && agent)
   proxyMode = proxy || 'read'
   if (!PROXY.includes(proxyMode)) {
     throw new Error(`--proxy is one of ${PROXY.join(', ')}, not ${proxyMode}`)
@@ -942,7 +957,7 @@ export async function start(
             : courseURL(courseOrigin(req), file),
         )
       } else if (
-        pdf && agent && dest === 'iframe' && !req.headers['x-lia-origin'] && /\.pdf$/i.test(currentPath)
+        pdfViewer && dest === 'iframe' && !req.headers['x-lia-origin'] && /\.pdf$/i.test(currentPath)
       ) {
         // at the address of the PDF, so the bar and F5 work as ever; its
         // fetch of the same address gets the file. What a PDF brings along
@@ -1581,14 +1596,22 @@ export function isName(value: any): boolean {
   return typeof value === 'string' && /^[\w-]{1,64}$/.test(value)
 }
 
+const STREAM_SELECTION = 150
+
 // to the bus, and as one JSON line to every watcher
 function emitEvent(event: { params: object; [key: string]: any }) {
   bus.emit('event', event)
   // escaped like the channel content, the line ends up inside a tag too.
   // params last: Claude Code's Monitor cuts a line at about 500 characters,
-  // then only the end of a long chat text is missing (read_chat has it).
-  const { params, ...rest } = event
-  const line = JSON.stringify({ ...rest, params }).replace(/</g, '\\u003c') + '\n'
+  // then only the end of a long chat text is missing (read_chat has it). A
+  // long selection would push them out: here it is cut, get_state has it all.
+  const { params, context, ...rest } = event
+  const { selection, ...where } = context
+  const short =
+    selection.length > STREAM_SELECTION
+      ? { selection: selection.slice(0, STREAM_SELECTION), selection_length: selection.length }
+      : { selection }
+  const line = JSON.stringify({ ...rest, context: { ...where, ...short }, params }).replace(/</g, '\\u003c') + '\n'
   if (watchers.length) {
     watchers.forEach((watcher) => watcher.write(line))
     activity()

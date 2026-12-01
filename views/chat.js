@@ -2299,11 +2299,14 @@ function message(event) {
   // another page by now, which only learns the code
   if (data.page) return course.contentWindow.postMessage({ page: data.page }, '*')
   // the player follows a goto to a course itself, the file listing and a
-  // web page cannot
+  // web page cannot. A PDF has keys of its own, the player would open it as a
+  // course.
   if (data.goto) {
     shell({ kind: 'goto' })
     var go = data.goto
     if (typeof go.url == 'string') course.src = webPage(go.url)
+    // the same PDF is not loaded again, only its #page changes
+    else if (go.pdf) course.src = BASE + '/home/' + go.pdf + (go.page ? '#page=' + go.page : '')
     else if (go.file && !isPlayer()) {
       course.src = 'index.html?' + location.origin + BASE + '/' + encodeURI(go.file) + (go.slide ? '#' + go.slide : '')
     }

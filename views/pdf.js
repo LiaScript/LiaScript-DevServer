@@ -1,11 +1,11 @@
 // The viewer of pdf.html. The ones of the browsers tell nobody the page and the
 // selection, this one reports them to the agent like agent.js does for a course.
-// shortcut: no search, print, download, phone or --share, add them before it
+// shortcut: no print, download, phone or --share, add them before it
 // replaces the viewer of the browser.
 
 // first: pdf_viewer.mjs takes it from globalThis.pdfjsLib
 import { getDocument, GlobalWorkerOptions, normalizeUnicode } from './pdfjs/pdf.min.mjs'
-import { EventBus, LinkTarget, PDFLinkService, PDFViewer } from './pdfjs/pdf_viewer.mjs'
+import { EventBus, FindState, LinkTarget, PDFFindController, PDFLinkService, PDFViewer } from './pdfjs/pdf_viewer.mjs'
 
 const lib = (file) => new URL('./pdfjs/' + file, import.meta.url).href
 const $ = (id) => document.getElementById(id)
@@ -15,7 +15,8 @@ GlobalWorkerOptions.workerSrc = lib('pdf.worker.min.mjs')
 
 const eventBus = new EventBus()
 const linkService = new PDFLinkService({ eventBus, externalLinkTarget: LinkTarget.BLANK })
-const viewer = new PDFViewer({ container: $('container'), viewer: $('viewer'), eventBus, linkService })
+const findController = new PDFFindController({ eventBus, linkService })
+const viewer = new PDFViewer({ container: $('container'), viewer: $('viewer'), eventBus, linkService, findController })
 linkService.setViewer(viewer)
 
 let title = location.pathname
@@ -88,6 +89,48 @@ number.onchange = () => go(Number(number.value))
 $('out').onclick = () => ready && viewer.decreaseScale()
 $('in').onclick = () => ready && viewer.increaseScale()
 $('fit').onclick = () => ready && (viewer.currentScaleValue = 'page-width')
+
+// The browser finds only text on the pages that are rendered, pdf.js all.
+// type: '' for a new text, 'again' for the next match
+const query = $('find')
+function find(type, findPrevious = false) {
+  if (!ready) return
+  eventBus.dispatch('find', {
+    type,
+    query: query.value,
+    caseSensitive: false,
+    entireWord: false,
+    highlightAll: true,
+    findPrevious,
+    matchDiacritics: false,
+  })
+}
+function found({ state, matchesCount: { current, total } }) {
+  if (!query.value) $('found').textContent = ''
+  else if (total) $('found').textContent = current + ' / ' + total
+  else if (state === FindState.NOT_FOUND) $('found').textContent = 'No matches'
+  else if (state === FindState.PENDING) $('found').textContent = '…'
+}
+eventBus.on('updatefindcontrolstate', found)
+eventBus.on('updatefindmatchescount', found)
+query.oninput = () => find('')
+query.onkeydown = (e) => {
+  if (e.key === 'Enter') find('again', e.shiftKey)
+  if (e.key === 'Escape') {
+    // some browsers empty the field themselves, others do not
+    e.preventDefault()
+    query.value = ''
+    find('')
+    $('container').focus()
+  }
+}
+$('back').onclick = () => find('again', true)
+$('forward').onclick = () => find('again')
+addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'f') return
+  e.preventDefault()
+  query.select()
+})
 
 report()
 try {
