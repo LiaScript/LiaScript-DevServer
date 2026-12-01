@@ -579,8 +579,9 @@ events.onmessage = (event) => {
 </script>`
 
 // in agent mode after gotoScript: reports to the agent, see views/agent.js
+// Relative to index.html: through --share it is in the folder of the tab.
 const agentScript =
-  '<script src="/liascript/activity.js"></script><script src="/liascript/agent.js"></script>'
+  '<script src="activity.js"></script><script src="agent.js"></script>'
 
 var serverPointer: any
 

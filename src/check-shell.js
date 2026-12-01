@@ -616,6 +616,11 @@ async function share(dest) {
   await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve))
   try {
     const p = await newPage()
+    // agent.js is there too: the course tells the agent where the user is
+    let reported = false
+    p.on('request', (r) => {
+      if (new URL(r.url()).pathname === base + '/agent' && (r.postData() || '').includes('"file":"README.md"')) reported = true
+    })
     await p.goto(`http://127.0.0.1:${proxy.address().port}/share/`)
     // the shell with this path, and no other bar in any frame
     const shell = async (text) => {
@@ -637,6 +642,8 @@ async function share(dest) {
       throw new Error(`not one bar with "${text}" in ${p.frames().map((f) => f.url()).join(' ')}`)
     }
     const frame = await shell('Project folder/README.md')
+    for (let i = 0; i < 50 && !reported; i++) await p.waitForTimeout(100)
+    assert.ok(reported, 'the course reports nothing')
     await frame.click('#path .root')
     const listing = await shell('Project folder')
     await listing.frameLocator('#course').locator('a:has-text("unit-2")').click()
