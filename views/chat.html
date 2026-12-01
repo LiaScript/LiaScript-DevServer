@@ -804,6 +804,22 @@
         border-color: rgba(var(--hl), 0.6);
         box-shadow: 0 0 0 4px rgba(var(--hl), 0.15);
       }
+      #zoom {
+        max-width: 96vw;
+        max-height: 96vh;
+        padding: 0;
+        border: 0;
+        background: none;
+        cursor: zoom-out;
+      }
+      #zoom::backdrop {
+        background: rgb(0 0 0 / 0.75);
+      }
+      #zoom img {
+        display: block;
+        max-width: 96vw;
+        max-height: 96vh;
+      }
       #attach {
         display: grid;
         place-items: center;
@@ -1248,6 +1264,9 @@
         <span>Chat</span><span id="unread" hidden></span>
       </button>
     </nav>
+
+    <!-- a picture of a message, enlarged by a click on it -->
+    <dialog id="zoom" aria-label="Enlarged picture" data-t-aria-label="Enlarged picture"><img alt="" /></dialog>
 
     <!-- the messages: LiaScript, served from node_modules/@liascript/chat -->
     <script src="lia-chat/element.js"></script>

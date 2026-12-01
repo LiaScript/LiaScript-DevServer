@@ -1255,6 +1255,12 @@ sections.paste = async () => {
   await p.goto(`${s.origin}/liascript/chat.html?/home/unit-2`)
   await p.waitForFunction((base) => document.querySelector('lia-chat')?.getAttribute('base') === base, s.origin + '/')
   await shows(p)
+
+  // a click enlarges it over the whole page, Escape closes
+  await p.frames().find((f) => f.url().includes('/lia-chat/app/')).evaluate(() => document.images[0].click())
+  await p.waitForFunction(() => document.querySelector('#zoom').open && document.querySelector('#zoom img').naturalWidth === 1)
+  await p.keyboard.press('Escape')
+  await p.waitForFunction(() => !document.querySelector('#zoom').open)
   await p.context().close()
 }
 

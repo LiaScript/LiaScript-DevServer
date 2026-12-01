@@ -468,7 +468,9 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
   of the form (drag, arrow keys, a double click resets), at most 60 % of the chat, kept as `liascript-chat-input`.
   While anything is read aloud, `#hush` next to the agent on the stage stops it and empties the queue. `base` of `<lia-chat>` is the folder of the course (the project folder for
   a listing, file or web page, else the app took the address of the shell): the app appends relative
-  links to it. `add()` points `uploads/` in a message of the user at the project folder, a course in a folder showed no picture. The files of the shell are served with `Cache-Control: no-cache`, a heuristically cached `chat.js` from an older
+  links to it. `add()` points `uploads/` in a message of the user at the project folder, a course in a folder showed no picture.
+  A click on a picture of a message enlarges it in the `<dialog id="zoom">` of the shell: `LIA.img.click` is a stub in
+  `@liascript/chat`, the `load` handler of the iframe replaces it; a picture of another origin opens in a tab (`img-src` of the CSP). The files of the shell are served with `Cache-Control: no-cache`, a heuristically cached `chat.js` from an older
   version would not understand the messages of a newer server.
 
 Things the player does that the bridge works around (verified against the minified bundle of `@liascript/editor`,

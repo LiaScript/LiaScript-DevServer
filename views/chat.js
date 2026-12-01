@@ -83,6 +83,7 @@ var TEXTS = {
     'Drag to resize the input': 'Ziehen, um die Eingabe zu vergrößern',
     'Resize the input': 'Eingabe vergrößern oder verkleinern',
     'Could not upload the file': 'Die Datei konnte nicht hochgeladen werden',
+    'Enlarged picture': 'Vergrößertes Bild',
     'not delivered': 'nicht zugestellt',
     'No longer open': 'Nicht mehr offen',
     'Open question ↑': 'Offene Frage ↑',
@@ -630,6 +631,16 @@ lia.iframe.addEventListener('load', function () {
     true,
   )
   dropOn(doc)
+  // a click on a picture enlarges it as in a course: LIA.img.click is only a
+  // stub in @liascript/chat, so the shell shows it over the whole page
+  var LIA = doc.defaultView.LIA
+  if (LIA && LIA.img)
+    LIA.img.click = function (url) {
+      // the CSP of the shell loads pictures of this server only
+      if (new URL(url, location.href).origin != location.origin) return open(url, '_blank', 'noopener')
+      zoom.firstElementChild.src = url
+      zoom.showModal()
+    }
   new MutationObserver(place).observe(doc.body, { childList: true, subtree: true })
   place()
 })
@@ -1915,6 +1926,11 @@ function dropOn(target) {
   })
 }
 dropOn(document.getElementById('chat'))
+// the enlarged picture of a message: a click anywhere closes it, Escape too
+var zoom = document.getElementById('zoom')
+zoom.addEventListener('click', function () {
+  zoom.close()
+})
 
 // Enter sends, Shift+Enter breaks the line
 // The input grows upwards: the pill on the top edge of the form, dragged or
