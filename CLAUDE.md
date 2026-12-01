@@ -221,7 +221,7 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
   `{closed: true}`), an answer too; `POST /agent` answers a closed one with 409. `read_chat` and the session
   message carry it as `open`. The last three (logic in `src/sections.ts`, pure functions) let an
   agent work on one section of a long `journal.md` instead of reading the whole file: every ATX heading outside code
-  fences and HTML comments is a section and a slide, addressed by heading path in the notation of the teaching-agent
+  fences and HTML comments is a section and a slide, addressed by heading path in the notation of the LiaAgent
   specs (`## Agents → ### Teaching-Agent`, a part matches a heading that starts with it as a whole word, its `#`s fix the level), by slide,
   by line (from grep), or by default the slide the user looks at. `goto` turns `line` and `section` into a slide the
   same way (`section()`), also with `file`: LiaScript's `gotoLine` knows only the open file. `write_section` replaces only with the `hash` that
@@ -261,10 +261,10 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
   Automation tools start Chrome with `--disable-component-extensions-with-background-pages`, which removes its
   online voices.
 - **`src/init.ts`** — `liamcp init` / `liamcp update` (positional commands in `index.ts`, no server starts): shallow
-  clones of `LiaScript/teaching-agent` and `LiaScript/skills` with `isomorphic-git` into a temp folder, then copies of a
+  clones of `LiaScript/LiaAgent` and `LiaScript/skills` with `isomorphic-git` into a temp folder, then copies of a
   whitelist (`AGENT`, never README.md or journal.md) and of every skill into `.claude/skills/` and `.agents/skills/`
   (copies, Windows symlinks need rights). `init` keeps what exists, `update` replaces, a single file that does not
-  start with `# Teaching-Agent` is the user's own and kept by both. `.mcp.json` gets the `liascript` server if it has
+  start with `# LiaAgent` (or the former `# Teaching-Agent`) is the user's own and kept by both. `.mcp.json` gets the `liascript` server if it has
   none (`-i journal.md`; `start()` accepts a missing `.md` input, the agent writes it later), and
   `.claude/settings.json` `enabledMcpjsonServers` gets `liascript`, so Claude Code starts it without asking.
 - **`src/share.ts` + `share/`** — `--share`: the server for a phone or another browser elsewhere over WebRTC,
@@ -364,7 +364,7 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
   Lucide SVGs. A green dot marks the current agent. Light or dark is LiaScript's, not the system's: `theme()` reads
   `light` of `localStorage.settings` (player and chat app share it) and sets `lia-variant-dark/light` on the shell
   and the messages, again on every `storage` event. The faces are inline SVG of `avatar.js`, no library.
-  The four roles of the Teaching-Agent are figures with a round head (`FIGURES`, design canvas "Agenten-Avatare"),
+  The four agents of LiaAgent are figures with a round head (`FIGURES`, design canvas "Agenten-Avatare"),
   told apart by what they wear and by lightness, also in grey: `teaching` a mortarboard (teal), `artist` a beret
   and brush (lilac), `development` horn-rimmed glasses and headphones (slate, green terminal eyes), `learner` a
   sprout (lime). Shaded like a sphere, they turn up to 35° (`pose()` moves the parts marked `data-p` around the

@@ -29,9 +29,9 @@ if (argv.v || argv.version) {
 if (argv.h || argv.help) {
   liascript()
 
-  console.log('init             put the teaching agent, the LiaScript skills and a')
+  console.log('init             put LiaAgent, the LiaScript skills and a')
   console.log('                 .mcp.json into this folder, keeps existing files')
-  console.log('update           fetch the teaching agent and the skills again,')
+  console.log('update           fetch LiaAgent and the skills again,')
   console.log('                 replaces their files, keeps .mcp.json')
   console.log()
   console.log('-h  --help       show this help')

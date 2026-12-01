@@ -1,4 +1,4 @@
-// `liamcp init` and `liamcp update`: the teaching agent, the LiaScript skills and
+// `liamcp init` and `liamcp update`: LiaAgent, the LiaScript skills and
 // a .mcp.json in the current folder. isomorphic-git fetches them, so it works
 // where git cannot be installed, like git.ts.
 import * as fs from 'fs'
@@ -24,9 +24,10 @@ const AGENT = [
 const SKILLS = ['.claude/skills', '.agents/skills']
 
 // update replaces, init keeps what is there. A file of the user's own (CLAUDE.md
-// of another project) stays in both: every generated one starts with this
+// of another project) stays in both: every generated one starts with the name
+// of the project, which was Teaching-Agent before LiaAgent
 function foreign(file: string) {
-  return fs.statSync(file).isFile() && !fs.readFileSync(file, 'utf8').startsWith('# Teaching-Agent')
+  return fs.statSync(file).isFile() && !/^# (LiaAgent|Teaching-Agent)/.test(fs.readFileSync(file, 'utf8'))
 }
 
 function put(from: string, root: string, rel: string, update: boolean) {
@@ -76,7 +77,7 @@ function claudeSettings(root: string) {
 export async function init(update: boolean, root = process.cwd()) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'liamcp-'))
   try {
-    const agent = await fetchRepo('https://github.com/LiaScript/teaching-agent', tmp)
+    const agent = await fetchRepo('https://github.com/LiaScript/LiaAgent', tmp)
     const skills = path.join(await fetchRepo('https://github.com/LiaScript/skills', tmp), 'skills')
 
     for (const rel of AGENT) {

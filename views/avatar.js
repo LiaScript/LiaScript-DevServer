@@ -1,7 +1,7 @@
 // The faces of the agents in the chat, inline SVG, so that mouth and state
 // switch with an attribute (data-mouth, data-state) while one reads aloud.
 //
-// The four roles of the Teaching-Agent are figures with a round head, told
+// The four agents of LiaAgent are figures with a round head, told
 // apart by what they wear and by their lightness (also in grey): teaching a
 // mortarboard (teal), artist a beret and a brush (lilac), development horn-
 // rimmed glasses and headphones (slate, green terminal eyes), learner a

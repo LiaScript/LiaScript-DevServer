@@ -41,7 +41,7 @@ other agents follow below.
 
    `init` needs no git. It writes into the folder:
 
-   - the [Teaching-Agent](https://github.com/LiaScript/teaching-agent), the
+   - [LiaAgent](https://github.com/LiaScript/LiaAgent), the
      instructions that turn your agent into a course author: `CLAUDE.md`,
      `AGENTS.md`, `.codex/AGENTS.md`, `.github/copilot-instructions.md`,
      `.cursor/rules/agent.md`, `.windsurfrules` and `specs/`,
@@ -54,9 +54,9 @@ other agents follow below.
      asking.
 
    Files that are already there stay as they are. Later, `liamcp update` fetches
-   the Teaching-Agent and the skills again and replaces their files. Your own
+   LiaAgent and the skills again and replaces their files. Your own
    files are never touched: a `CLAUDE.md` that does not start with
-   `# Teaching-Agent`, other skills and the other servers in `.mcp.json`.
+   `# LiaAgent` (or its former name, `# Teaching-Agent`), other skills and the other servers in `.mcp.json`.
 
 3. Start your agent in that folder, `claude` in the terminal or Claude Code in
    VS Code, and say hello. It opens the preview with the chat in your browser:
@@ -124,9 +124,9 @@ liascript-mcp --help
 |_____|_|\__,_|____/ \___|_|  |_| .__/ \__|
                                 |_|
 
-init             put the teaching agent, the LiaScript skills and a
+init             put LiaAgent, the LiaScript skills and a
                  .mcp.json into this folder, keeps existing files
-update           fetch the teaching agent and the skills again,
+update           fetch LiaAgent and the skills again,
                  replaces their files, keeps .mcp.json
 
 -h  --help       show this help

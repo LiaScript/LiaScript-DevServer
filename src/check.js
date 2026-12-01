@@ -146,6 +146,43 @@ function checkVersion() {
   assert.strictEqual(run('-e', `console.log(require(${lib}).version); process.exit()`), version + '\n')
 }
 
+// update replaces the files LiaAgent generated, also those from when the project
+// was called Teaching-Agent, and keeps the user's own. Only the clone is replaced
+async function checkUpdate() {
+  const { transpileModule, ModuleKind } = require('typescript')
+  const source = fs.readFileSync(path.join(__dirname, 'init.ts'), 'utf8')
+  const { outputText } = transpileModule(source, { compilerOptions: { module: ModuleKind.CommonJS, target: 'es2020' } })
+  const urls = []
+  const clone = async ({ dir, url }) => {
+    urls.push(url)
+    fs.mkdirSync(path.join(dir, url.endsWith('/skills') ? 'skills' : 'specs'), { recursive: true })
+    for (const f of ['CLAUDE.md', 'AGENTS.md', '.windsurfrules']) fs.writeFileSync(path.join(dir, f), '# LiaAgent\n\nnew\n')
+  }
+  const built = {}
+  new Function('require', 'exports', outputText)((id) => (id === 'isomorphic-git' ? { clone } : require(id)), built)
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'liascript-update-'))
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8')
+  const log = console.log
+  try {
+    fs.writeFileSync(path.join(root, 'CLAUDE.md'), '# LiaAgent\n\nold\n')
+    fs.writeFileSync(path.join(root, 'AGENTS.md'), '# Teaching-Agent\n\nold\n')
+    fs.writeFileSync(path.join(root, '.windsurfrules'), '# My project\n')
+    console.log = () => {}
+    await built.init(false, root)
+    assert.strictEqual(read('CLAUDE.md'), '# LiaAgent\n\nold\n', 'init keeps what is there')
+    await built.init(true, root)
+    console.log = log
+    assert.strictEqual(read('CLAUDE.md'), '# LiaAgent\n\nnew\n', 'update replaces a file of LiaAgent')
+    assert.strictEqual(read('AGENTS.md'), '# LiaAgent\n\nnew\n', 'and one with the former name')
+    assert.strictEqual(read('.windsurfrules'), '# My project\n', "the user's own file stays")
+    assert.strictEqual(urls[0], 'https://github.com/LiaScript/LiaAgent')
+  } finally {
+    console.log = log
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+}
+
 // the browser extension knows the shell under both of its addresses
 function checkExtension() {
   const read = (file) => fs.readFileSync(path.join(ROOT, 'extension', file), 'utf8')
@@ -167,6 +204,7 @@ function checkExtension() {
 
 async function main() {
   checkVersion()
+  await checkUpdate()
   checkExtension()
 
   // --- handshake
