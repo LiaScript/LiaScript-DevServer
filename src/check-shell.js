@@ -1219,6 +1219,45 @@ sections.events = async () => {
   watch.destroy()
 }
 
+// Ctrl+V of a screenshot: its link waits in the input for the question, a
+// copy from a text program stays text
+sections.paste = async () => {
+  const s = await serve('README.md')
+  const p = await openShell(`${s.origin}/liascript/chat.html?${s.origin}/unit-2/respiration.md`)
+  const sent = []
+  p.on('request', (r) => {
+    if (r.url().endsWith('/agent') && (r.postData() || '').includes('"type":"chat"')) sent.push(JSON.parse(r.postData()))
+  })
+  const paste = (types) => p.evaluate((types) => {
+    const data = new DataTransfer()
+    const dot = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+    data.items.add(new File([Uint8Array.from(atob(dot), (c) => c.charCodeAt(0))], 'image.png', { type: 'image/png' }))
+    types.forEach((type) => data.setData(type, 'cell'))
+    document.querySelector('#say textarea').dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  }, types)
+
+  await paste(['text/html', 'text/plain'])
+  await paste([])
+  await p.waitForFunction(() => document.querySelector('#say textarea').value === '![image.png](uploads/image.png) ')
+  assert.deepStrictEqual(fs.readdirSync(path.join(PROJECT, 'uploads')), ['image.png'], 'not the copy with text')
+  assert.strictEqual(sent.length, 0, 'nothing goes out before Enter')
+
+  await p.type('#say textarea', 'What is this?')
+  await p.keyboard.press('Enter')
+  for (let i = 0; i < 50 && !sent.length; i++) await new Promise((r) => setTimeout(r, 100))
+  assert.strictEqual(sent[0].params.text, '![image.png](uploads/image.png) What is this?')
+
+  // the picture shows, also next to a course in a folder and over a listing
+  const shows = (page) => page.frames().find((f) => f.url().includes('/lia-chat/app/'))
+    .waitForFunction(() => [...document.images].some((img) => img.src.endsWith('/uploads/image.png') && img.naturalWidth === 1))
+  await shows(p)
+  await p.goto(`${s.origin}/liascript/chat.html?/home/unit-2`)
+  await p.waitForFunction((base) => document.querySelector('lia-chat')?.getAttribute('base') === base, s.origin + '/')
+  await shows(p)
+  await p.context().close()
+}
+
 async function main() {
   const names = process.argv.slice(2)
   const unknown = names.filter((name) => !sections[name])

@@ -461,7 +461,11 @@ window.addEventListener('storage', function (e) {
 var lia = document.createElement('lia-chat')
 try {
   lia.setAttribute('base', new URL('.', decodeURIComponent(location.search.slice(1))).href)
-} catch (e) {}
+} catch (e) {
+  // a listing, file or web page: the project folder, else the app takes the
+  // address of the shell (chat.html?/homeuploads/a.png)
+  lia.setAttribute('base', location.origin + BASE + '/')
+}
 // the forms of the shell in the messages submit, their handler stops it
 lia.iframe.sandbox.add('allow-forms')
 log.append(lia)
@@ -643,7 +647,8 @@ function add(who, text, extra, agent, t) {
     user: who == 'ai' ? (agent ? agent.label || agent.name : 'AI') : '',
     self: who != 'ai',
     time: Date.parse(time.dateTime),
-    message: who == 'me' ? breaks(text) : text,
+    // what the user attached lies in uploads/ of the project, not of the course's folder
+    message: who == 'me' ? breaks(text).replace(/\]\(uploads\//g, '](' + location.origin + BASE + '/uploads/') : text,
   })
 
   var msg = document.createElement('div')
@@ -1853,8 +1858,9 @@ say.addEventListener('submit', function (e) {
 })
 
 // 📎 or a file dropped on the chat: the server keeps it in uploads/, the
-// message is a link to it, an image shows
-function upload(files) {
+// message is a link to it, an image shows. With done the link goes there
+// instead of into a message.
+function upload(files, done) {
   Array.prototype.forEach.call(files, function (file) {
     fetch(BASE + '/upload?name=' + encodeURIComponent(file.name), { method: 'POST', body: file })
       .then(function (r) {
@@ -1864,6 +1870,7 @@ function upload(files) {
         // LiaScript embeds ![image], !?[video] and ?[audio], the rest is a link
         var kind = { image: '!', video: '!?', audio: '?' }[file.type.split('/')[0]] || ''
         var text = kind + '[' + r.path.split('/').pop() + '](' + r.path + ')'
+        if (done) return done(text)
         var unsent = { session: chatId, text: text, t: new Date().toISOString() }
         deliver(add('me', text, null, null, unsent.t), unsent)
       })
@@ -1891,6 +1898,20 @@ function dropOn(target) {
     if (!e.dataTransfer || !e.dataTransfer.files.length) return
     e.preventDefault()
     upload(e.dataTransfer.files)
+  })
+  // Ctrl+V of a screenshot or a copied file: its link lands in the input, the
+  // user writes the question next to it and sends both.
+  // shortcut: a pasted file that is never sent stays in uploads/, upload on send if that bothers
+  target.addEventListener('paste', function (e) {
+    var data = e.clipboardData
+    if (!data || !data.files.length) return
+    // a copy from a spreadsheet or text program brings a picture of itself along: it stays text
+    if (data.types.indexOf('text/html') >= 0 && data.types.indexOf('text/plain') >= 0) return
+    e.preventDefault()
+    upload(data.files, function (text) {
+      say.text.setRangeText(text + ' ', say.text.selectionStart, say.text.selectionEnd, 'end')
+      say.text.focus()
+    })
   })
 }
 dropOn(document.getElementById('chat'))

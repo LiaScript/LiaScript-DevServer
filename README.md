@@ -653,7 +653,7 @@ it can help when you are stuck. The chat speaks the language of the course
 | 12 | **Stage**                  | The robot of the current agent. Its bottom row runs while the agent works, it pulses while a question waits for you, and it moves its mouth while a message is read aloud. |
 | 13 | **Progress line**          | What the agent is doing, e.g. `Reading the course …`. After 20 s it counts the seconds. |
 | 14 | **Input height**           | Drag the small bar to make the input taller (up to 60 % of the chat), or use the arrow keys on it; a double click resets it. Remembered. |
-| 15 | **Attach** 📎              | Sends files to the agent (up to 25 MB each). They land in `uploads/` of the project and appear in the chat as image, video, audio or link. Dropping a file on the chat does the same. |
+| 15 | **Attach** 📎              | Sends files to the agent (up to 25 MB each). They land in `uploads/` of the project and appear in the chat as image, video, audio or link. Dropping a file on the chat does the same. Ctrl+V puts a screenshot or copied file into the input as a link, sent together with what you write. |
 | 16 | **Input**                  | Your message. `Enter` sends, `Shift`+`Enter` starts a new line. |
 | 17 | **Send**                   | Sends the message. A message that does not reach the server, e.g. while it restarts, is kept and gets a `Send again` button. |
 | 18 | **Devices**                | Folds out a preview of the course on phones, tablets, monitors and beamers. Only for courses. |
