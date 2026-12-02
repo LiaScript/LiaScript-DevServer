@@ -83,7 +83,7 @@ const TOOLS = [
   {
     name: 'chat',
     description:
-      'Post a message into the chat that overlays the course. markdown is LiaScript as in a course: quizzes, surveys, tasks, executable code, $…$ formulas, ASCII art; a single line break is a space as in Markdown, end the line with \\ for a break or leave a blank line; a header comment (import: of a template, macros) applies to the whole chat; the server adds language: of the course to it, so quiz buttons speak the language of the course. [label](agent:<agent>/<cmd>?<params>) is a link that sends a command event when clicked. Link files of the project relative to the course, <a href=\"x.zip\" download> downloads; a file the user attaches or pastes is linked in their message as uploads/<name> below root: open it. A quiz, survey or task in a message reports like one in the course, as an activity event with chat (the message number) instead of slide: let the user try a quiz here before you write it into a file. Each message shows the emoji of the current agent (see set_agent), pass agent to sign it as another one. Every message has a button that reads it aloud in the language of the course: pass lang if the message is in another language, and wrap a passage in yet another one in <span lang=\"es\">. With inputs the message carries a form and the call BLOCKS until the user answers: it returns {values: {<id>: <option> | [<options>]}} and the chat shows the choice as a bubble of the user (do not repeat it), or {dismissed: true, text} if the user typed a message instead. While a Monitor watches get_state.events it returns at once with {sent, ask} and the answer arrives as an "answer" event. If the chat closes while the call waits, it returns {disconnected: true}. Only the newest form stays open: a new one closes the previous one, and so does close: true, e.g. after the user answered by typing. The user can no longer answer a closed form. Without inputs it returns at once. buttons submit the form on click, radio picks one option, checkbox any number, teacher shows 1 to 6 ids of find_teacher as portraits to click.',
+      'Post a message into the chat that overlays the course. markdown is LiaScript as in a course: quizzes, surveys, tasks, executable code, $…$ formulas, ASCII art; a single line break is a space as in Markdown, end the line with \\ for a break or leave a blank line; a header comment (import: of a template, macros) applies to the whole chat; the server adds language: of the course to it, so quiz buttons speak the language of the course. [label](agent:<agent>/<cmd>?<params>) is a link that sends a command event when clicked. Link files of the project relative to the course, <a href=\"x.zip\" download> downloads; a file the user attaches or pastes is linked in their message as uploads/<name> below root: open it. A quiz, survey or task in a message reports like one in the course, as an activity event with chat (the message number) instead of slide: let the user try a quiz here before you write it into a file. Each message shows the emoji of the current agent (see set_agent), pass agent to sign it as another one. Every message has a button that reads it aloud in the language of the course: pass lang if the message is in another language, and wrap a passage in yet another one in <span lang=\"es\">. With inputs the message carries a form and the call waits up to 25 s for the answer: it returns {values: {<id>: <option> | [<options>]}} and the chat shows the choice as a bubble of the user (do not repeat it), or {dismissed: true, text} if the user typed a message instead. It returns {sent, ask} at once while a Monitor watches get_state.events, else after 25 s with pending: true; the answer then arrives as an "answer" event. If the chat closes while the call waits, it returns {disconnected: true}. Only the newest form stays open: a new one closes the previous one, and so does close: true. The user can no longer answer a closed form. Without inputs it returns at once. buttons submit the form on click, radio picks one option, checkbox any number, teacher shows 1 to 6 ids of find_teacher as portraits to click.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -551,6 +551,7 @@ let waiter: { request: any; done: (event: object) => void } | null = null
 
 // the chat form a blocking chat call is waiting on
 let ask: { id: string; request: any; done: (answer: object) => void } | null = null
+const ASK_MS = 25000
 
 function onEvent(event: any) {
   // the answer to a waiting chat call is its result, not an event
@@ -878,11 +879,14 @@ async function chat(args: any, request: any) {
       id,
       request,
       done: (answer: object) => {
+        clearTimeout(timer)
         if (ask === mine) ask = null
         resolve({ ask: id, ...answer })
       },
     }
     ask = mine
+    // clients end tool calls after 30 s (Copilot CLI) or 60 s (OpenCode 1.x): the answer then comes as an event
+    const timer = setTimeout(() => mine.done({ sent: true, pending: true }), ASK_MS)
   })
 }
 

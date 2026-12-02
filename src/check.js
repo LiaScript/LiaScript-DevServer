@@ -890,6 +890,15 @@ async function main() {
   pending.delete(cancelledId)
   assert.strictEqual(notifications.pop().params.meta.type, 'answer')
 
+  // after 25 s the call returns pending, before a client timeout; the click comes as an event
+  const late = new Promise((resolve) => pending.set(9001, resolve))
+  write(JSON.stringify({ jsonrpc: '2.0', id: 9001, method: 'tools/call', params: { name: 'chat', arguments: { markdown: 'slow', inputs } } }))
+  const lateText = (await late).result.content[0].text
+  assert.strictEqual(JSON.parse(lateText).pending, true, 'pending: ' + lateText)
+  await post({ type: 'answer', params: { ask: askId(), level: 'hard' } })
+  await sleep(200)
+  assert.strictEqual(notifications.pop().params.meta.type, 'answer')
+
   // --- agents: who the user talks to, on the chat button and under each message
   assert.ok((await tool('set_agent', {})).isError, 'name is required')
   assert.ok((await tool('set_agent', { name: 'no spaces', emoji: 'x' })).isError, 'name is a name')
