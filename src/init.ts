@@ -87,6 +87,20 @@ function mcpJson(root: string) {
   console.log('wrote  ', '.mcp.json')
 }
 
+// opencode does not read .mcp.json; mcp.<name> works in 1.x and 2.x, mcp.servers.<name> only in 2.x
+function opencodeJson(root: string) {
+  const file = path.join(root, 'opencode.json')
+  const config = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { $schema: 'https://opencode.ai/config.json' }
+  config.mcp = config.mcp || {}
+  if (config.mcp.liascript || config.mcp.servers?.liascript) return console.log('kept   ', 'opencode.json')
+  config.mcp.liascript = {
+    type: 'local',
+    command: [(process as any).pkg ? process.execPath : 'liamcp', '--mcp', '--live', '-i', 'journal.md'],
+  }
+  fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n')
+  console.log('wrote  ', 'opencode.json')
+}
+
 // Claude Code starts the server without asking (after the folder's trust prompt)
 function claudeSettings(root: string) {
   const file = path.join(root, '.claude', 'settings.json')
@@ -117,6 +131,7 @@ export async function init(update: boolean, root = process.cwd()) {
       }
     }
     mcpJson(root)
+    opencodeJson(root)
     claudeSettings(root)
     gitignore(root, ours)
   } finally {

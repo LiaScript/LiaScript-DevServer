@@ -173,11 +173,18 @@ async function checkUpdate() {
     console.log = () => {}
     await built.init(false, root)
     assert.strictEqual(read('CLAUDE.md'), '# LiaAgent\n\nold\n', 'init keeps what is there')
+    assert.deepStrictEqual(
+      JSON.parse(read('opencode.json')).mcp.liascript.command,
+      ['liamcp', '--mcp', '--live', '-i', 'journal.md'],
+      'init writes opencode.json in the format of opencode 1.x and 2.x'
+    )
+    fs.writeFileSync(path.join(root, 'opencode.json'), '{"model":"x","mcp":{"servers":{"liascript":{"type":"local","command":["mine"]}}}}')
     await built.init(true, root)
     console.log = log
     assert.strictEqual(read('CLAUDE.md'), '# LiaAgent\n\nnew\n', 'update replaces a file of LiaAgent')
     assert.strictEqual(read('AGENTS.md'), '# LiaAgent\n\nnew\n', 'and one with the former name')
     assert.strictEqual(read('.windsurfrules'), '# My project\n', "the user's own file stays")
+    assert.strictEqual(JSON.parse(read('opencode.json')).mcp.servers.liascript.command[0], 'mine', 'and so does their opencode server entry')
     assert.strictEqual(urls[0], 'https://github.com/LiaScript/LiaAgent')
     assert.strictEqual(
       read('.gitignore'),
