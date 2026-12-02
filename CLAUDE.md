@@ -118,9 +118,9 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
     file) and the `reload` npm package to push browser refreshes. chokidar 4 has no globs, so `ignored()` skips
     hidden files and folders and `node_modules` below the root, and every file whose extension is missing from
     the list of `--watch md,css` (default `WATCH`, the 10th parameter of `start()`, `*` for all, implies `--live`). Browser
-    refreshes go out over reload's injected `/reload/reload.js` client script. `reload` 3.x hangs its `ws`
-    WebSocket server on the server itself (`reload/lib/reload`, its index drops the server argument, and then the
-    route of the client script is ours), not socket.io: a port of its own was open on every interface. The client does a full `window.location.reload()` of the player page.
+    refreshes go out over the injected `/reload/reload.js` (`views/reload.js`) and a `ws` server on the server
+    itself, bound like it: it sends `reload`, the client reloads the page when its socket opens again (also after a
+    restart). Not the `reload` package: it pinned an old `ws` for every npm install and listened on every interface. The client does a full `window.location.reload()` of the player page.
     `changed()` bundles: one reload 300 ms after a burst (`BURST_MS`), and while an agent works (a progress line
     shows and it reacted, not `pending`) at most every 30 s (`HOLD_MS`) after the last reload, so its first write reloads at once; the end of the progress
     line reloads at once too.

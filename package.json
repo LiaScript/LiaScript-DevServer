@@ -54,7 +54,6 @@
     "minimist": "^1.2.8",
     "open": "^8.4.2",
     "qrcode-generator": "^2.0.4",
-    "reload": "^3.3.0",
     "testcafe-hammerhead": "^31.7.8",
     "werift": "^0.25.2",
     "ws": "^7.5.13"
@@ -105,10 +104,5 @@
     "lmdb@2.8.5": true,
     "es5-ext@0.10.64": true,
     "@swc/core@1.15.11": true
-  },
-  "overrides": {
-    "reload": {
-      "ws": "^8.23.1"
-    }
   }
 }
