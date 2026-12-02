@@ -155,7 +155,8 @@ async function checkUpdate() {
   const urls = []
   const clone = async ({ dir, url }) => {
     urls.push(url)
-    fs.mkdirSync(path.join(dir, url.endsWith('/skills') ? 'skills' : 'specs'), { recursive: true })
+    fs.mkdirSync(path.join(dir, url.endsWith('/skills') ? 'skills/liascript-syntax' : 'specs'), { recursive: true })
+    if (url.endsWith('/skills')) fs.writeFileSync(path.join(dir, 'skills/liascript-syntax/SKILL.md'), '---\n')
     for (const f of ['CLAUDE.md', 'AGENTS.md', '.windsurfrules']) fs.writeFileSync(path.join(dir, f), '# LiaAgent\n\nnew\n')
   }
   const built = {}
@@ -168,6 +169,7 @@ async function checkUpdate() {
     fs.writeFileSync(path.join(root, 'CLAUDE.md'), '# LiaAgent\n\nold\n')
     fs.writeFileSync(path.join(root, 'AGENTS.md'), '# Teaching-Agent\n\nold\n')
     fs.writeFileSync(path.join(root, '.windsurfrules'), '# My project\n')
+    fs.writeFileSync(path.join(root, '.gitignore'), 'dist')
     console.log = () => {}
     await built.init(false, root)
     assert.strictEqual(read('CLAUDE.md'), '# LiaAgent\n\nold\n', 'init keeps what is there')
@@ -177,6 +179,12 @@ async function checkUpdate() {
     assert.strictEqual(read('AGENTS.md'), '# LiaAgent\n\nnew\n', 'and one with the former name')
     assert.strictEqual(read('.windsurfrules'), '# My project\n', "the user's own file stays")
     assert.strictEqual(urls[0], 'https://github.com/LiaScript/LiaAgent')
+    assert.strictEqual(
+      read('.gitignore'),
+      'dist\n\n# liamcp init\nnode_modules/\n/CLAUDE.md\n/AGENTS.md\n/specs/\n' +
+        '/.claude/skills/liascript-syntax/\n/.agents/skills/liascript-syntax/\n',
+      'init adds LiaAgent, the skills and node_modules to .gitignore once, never a file of the user'
+    )
   } finally {
     console.log = log
     fs.rmSync(root, { recursive: true, force: true })

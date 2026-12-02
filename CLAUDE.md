@@ -287,6 +287,8 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
   start with `# LiaAgent` (or the former `# Teaching-Agent`) is the user's own and kept by both. `.mcp.json` gets the `liascript` server if it has
   none (`-i journal.md`; `start()` accepts a missing `.md` input, the agent writes it later), and
   `.claude/settings.json` `enabledMcpjsonServers` gets `liascript`, so Claude Code starts it without asking.
+  `.gitignore` gets the missing lines of `node_modules/` and every path `put()` counts as LiaAgent's (written or
+  kept, never the user's own), one per skill, so skills of the user stay in the repository.
 - **`src/share.ts` + `share/`** — `--share`: the server for a phone or another browser elsewhere over WebRTC,
   without a library: `share/lia-rtc.mjs` is the one module both ends use (the share page, `share.ts` through
   parcel, `check.js`). The page is published as `LiaScript/share` (https://liascript.github.io/share/, the default;

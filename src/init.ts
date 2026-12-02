@@ -30,14 +30,39 @@ function foreign(file: string) {
   return fs.statSync(file).isFile() && !/^# (LiaAgent|Teaching-Agent)/.test(fs.readFileSync(file, 'utf8'))
 }
 
+// true if the path is LiaAgent's or a skill's (written or kept), false for the user's own
 function put(from: string, root: string, rel: string, update: boolean) {
   const to = path.join(root, rel)
-  if (fs.existsSync(to) && foreign(to)) return console.log('kept    (your own)', rel)
-  if (!update && fs.existsSync(to)) return console.log('kept   ', rel)
+  if (fs.existsSync(to) && foreign(to)) {
+    console.log('kept    (your own)', rel)
+    return false
+  }
+  if (!update && fs.existsSync(to)) {
+    console.log('kept   ', rel)
+    return true
+  }
   fs.rmSync(to, { recursive: true, force: true })
   fs.mkdirSync(path.dirname(to), { recursive: true })
   fs.cpSync(from, to, { recursive: true })
   console.log('wrote  ', rel)
+  return true
+}
+
+// init and update bring LiaAgent and the skills back, the course's repository
+// does not need them, nor node_modules. Adds the missing lines, keeps the rest;
+// one line per skill, so skills of the user's own stay in the repository
+function gitignore(root: string, ours: string[]) {
+  const file = path.join(root, '.gitignore')
+  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+  const have = new Set(text.split(/\r?\n/).map((line) => line.trim()))
+  const lines = ['node_modules/'].concat(
+    ours.map((rel) => '/' + rel.split(path.sep).join('/') + (fs.statSync(path.join(root, rel)).isDirectory() ? '/' : ''))
+  )
+  const missing = lines.filter((line) => !have.has(line))
+  if (!missing.length) return console.log('kept   ', '.gitignore')
+  const before = text === '' ? '' : text.endsWith('\n') ? '\n' : '\n\n'
+  fs.writeFileSync(file, text + before + '# liamcp init\n' + missing.join('\n') + '\n')
+  console.log('wrote  ', '.gitignore')
 }
 
 async function fetchRepo(url: string, tmp: string) {
@@ -80,15 +105,20 @@ export async function init(update: boolean, root = process.cwd()) {
     const agent = await fetchRepo('https://github.com/LiaScript/LiaAgent', tmp)
     const skills = path.join(await fetchRepo('https://github.com/LiaScript/skills', tmp), 'skills')
 
+    const ours: string[] = []
     for (const rel of AGENT) {
-      if (fs.existsSync(path.join(agent, rel))) put(path.join(agent, rel), root, rel, update)
+      if (fs.existsSync(path.join(agent, rel)) && put(path.join(agent, rel), root, rel, update)) ours.push(rel)
     }
     for (const name of fs.readdirSync(skills)) {
       if (!fs.existsSync(path.join(skills, name, 'SKILL.md'))) continue
-      for (const dir of SKILLS) put(path.join(skills, name), root, path.join(dir, name), update)
+      for (const dir of SKILLS) {
+        const rel = path.join(dir, name)
+        if (put(path.join(skills, name), root, rel, update)) ours.push(rel)
+      }
     }
     mcpJson(root)
     claudeSettings(root)
+    gitignore(root, ours)
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
   }

@@ -51,7 +51,10 @@ other agents follow below.
      others),
    - `.mcp.json` with the server `liascript` (`liamcp --mcp --live -i journal.md`),
    - `.claude/settings.json`, which lets Claude Code start that server without
-     asking.
+     asking,
+   - `.gitignore` lines for `node_modules/`, LiaAgent and the skills: `init`
+     brings them back, your course's repository does not need them. Lines that
+     are there stay, so does every file of your own.
 
    Files that are already there stay as they are. Later, `liamcp update` fetches
    LiaAgent and the skills again and replaces their files. Your own
