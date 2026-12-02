@@ -1,15 +1,17 @@
 import * as express from 'express'
 
 import * as fs from 'fs'
+import * as http from 'http'
+import * as os from 'os'
 import * as path from 'path'
 const packageJson = require('../package.json')
 
 const cors = require('cors')
 const handlebars = require('express-handlebars')
-const ip = require('ip')
 const open = require('open')
 const bodyParser = require('body-parser')
-const reload = require('reload')
+// shortcut: the file of reload's own CLI, its index drops the server argument; check it after updating reload
+const reload = require('reload/lib/reload')
 const chokidar = require('chokidar')
 
 const app: express.Application = express()
@@ -157,13 +159,20 @@ export async function start(
   )
   app.set('views', path.resolve(path.join(dirname, 'views')))
 
+  const server = http.createServer(app)
+
   // Initialize reload BEFORE routes to ensure its routes are registered first
   if (liveReload) {
     const watchPath = path.join(project.path, project.readme || '')
     console.log(`✨ watching for changes on: "${watchPath}"`)
 
     try {
-      reloadInstance = await reload(app, { port: reloadPort(port) })
+      // its WebSocket on this server: a port of its own was open on every interface
+      reloadInstance = await reload(app, {}, server)
+      // with a server reload leaves its client to the caller, as its own CLI does
+      app.get('/reload/reload.js', (req: express.Request, res: express.Response) => {
+        res.type('text/javascript').send(reloadInstance.reloadClientCode())
+      })
 
       // Watch the file for changes using chokidar (more reliable than fs.watch)
       watcher = chokidar.watch(watchPath, {
@@ -496,7 +505,7 @@ export async function start(
 
   const localURL = startURL(hostname)
 
-  const server = app.listen(port)
+  server.listen(port)
 
   server.on('error', (e: any) => {
     throw e
@@ -508,7 +517,7 @@ export async function start(
 
   console.log('📡 starting server')
   console.log(`   - local:           ${localURL}`)
-  console.log(`   - on your network: ${startURL(ip.address())}`)
+  console.log(`   - on your network: ${startURL(lanAddress())}`)
 
   serverPointer = server
 }
@@ -522,16 +531,17 @@ export function stop() {
     watcher = null
   }
   if (reloadInstance) {
-    reloadInstance.closeServer().catch(() => {})
+    // open sockets would keep the server from closing
+    reloadInstance.wss.clients.forEach((c: any) => c.terminate())
     reloadInstance = null
   }
 }
 
-// keeps the live-reload websocket port derived from (and as unique as) the
-// main devserver port, instead of reload's hardcoded 9856 default, so
-// multiple simultaneously running instances never collide
-function reloadPort(port: number): number {
-  return port < 55535 ? port + 10000 : port - 10000
+// the first IPv4 address of this machine on a network, else loopback
+function lanAddress() {
+  const all = Object.values(os.networkInterfaces()).flat()
+  const found = all.find((a) => a && a.family === 'IPv4' && !a.internal)
+  return found ? found.address : '127.0.0.1'
 }
 
 export function gotoLine(linenumber: number, filename: string) {
