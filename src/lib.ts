@@ -17,7 +17,8 @@ import { qr } from './qr'
 const cors = require('cors')
 const handlebars = require('express-handlebars')
 const open = require('open')
-const reload = require('reload')
+// shortcut: the file of reload's own CLI, its index drops the server argument; check it after updating reload
+const reload = require('reload/lib/reload')
 const chokidar = require('chokidar')
 
 // Read at runtime: parcel would put all of package.json into the bundle, also
@@ -683,8 +684,7 @@ export async function start(
     const wanted = port
     while (
       !(await isFree(port, bind)) ||
-      (await Promise.all(proxies.map((proxyPort) => isFree(proxyPort(port), bind)))).includes(false) ||
-      (liveReload && !(await isFree(reloadPort(port))))
+      (await Promise.all(proxies.map((proxyPort) => isFree(proxyPort(port), bind)))).includes(false)
     ) {
       if (++port > wanted + 20) {
         throw new Error(`no free port from ${wanted} to ${wanted + 20}`)
@@ -821,6 +821,8 @@ export async function start(
     }
   }
 
+  const server = http.createServer(app)
+
   // Initialize reload BEFORE routes to ensure its routes are registered first
   if (liveReload) {
     // the folder also for a single file, its images and styles belong to it
@@ -831,7 +833,12 @@ export async function start(
     )
 
     try {
-      reloadInstance = await reload(app, { port: reloadPort(port) })
+      // its WebSocket on this server, bound like it: a port of its own was open on every interface
+      reloadInstance = await reload(app, {}, server)
+      // with a server reload leaves its client to the caller, as its own CLI does
+      app.get('/reload/reload.js', (req: express.Request, res: express.Response) => {
+        res.type('text/javascript').send(reloadInstance.reloadClientCode())
+      })
 
       // Watch the file for changes using chokidar (more reliable than fs.watch)
       watcher = chokidar.watch(watchPath, {
@@ -1491,7 +1498,7 @@ export async function start(
 
   home = startURL(hostname)
 
-  const server = app.listen(port, bind)
+  server.listen(port, bind)
 
   server.on('error', (e: any) => {
     throw e
@@ -1531,19 +1538,14 @@ export function stop() {
     watcher = null
   }
   if (reloadInstance) {
-    reloadInstance.closeServer().catch(() => {})
+    // open sockets would keep the server from closing
+    reloadInstance.wss.clients.forEach((c: any) => c.terminate())
     reloadInstance = null
   }
 }
 
-// keeps the live-reload websocket port derived from (and as unique as) the
-// main devserver port, instead of reload's hardcoded 9856 default, so
-// multiple simultaneously running instances never collide
-function reloadPort(port: number): number {
-  return port < 55535 ? port + 10000 : port - 10000
-}
-
-// the proxy of the web pages, as unique as reloadPort
+// the proxy of the web pages, derived from (and as unique as) the port of the
+// server, so instances running side by side never collide
 function webPort(port: number): number {
   return port < 45535 ? port + 20000 : port - 20000
 }

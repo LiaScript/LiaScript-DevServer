@@ -118,8 +118,9 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
     file) and the `reload` npm package to push browser refreshes. chokidar 4 has no globs, so `ignored()` skips
     hidden files and folders and `node_modules` below the root, and every file whose extension is missing from
     the list of `--watch md,css` (default `WATCH`, the 10th parameter of `start()`, `*` for all, implies `--live`). Browser
-    refreshes go out over reload's injected `/reload/reload.js` client script. `reload` 3.x runs its own `ws`
-    WebSocket server on `port + 10000` (see `reloadPort`), not socket.io. The client does a full `window.location.reload()` of the player page.
+    refreshes go out over reload's injected `/reload/reload.js` client script. `reload` 3.x hangs its `ws`
+    WebSocket server on the server itself (`reload/lib/reload`, its index drops the server argument, and then the
+    route of the client script is ours), not socket.io: a port of its own was open on every interface. The client does a full `window.location.reload()` of the player page.
     `changed()` bundles: one reload 300 ms after a burst (`BURST_MS`), and while an agent works (a progress line
     shows and it reacted, not `pending`) at most every 30 s (`HOLD_MS`) after the last reload, so its first write reloads at once; the end of the progress
     line reloads at once too.
@@ -189,7 +190,7 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
     `chat.js` `webPage()` then loads the real URL (the first `?web=` waits up to 1 s, `whenExtension()`), `agent.js`
     uses the shell's `webPage()`. `page.js` in the direct child frame of a shell tab reports like `web.js`, to the
     shell's origin only (asked from `background.js`, which reads `sender.tab.url`, no state of its own). It also moves to the next
-    free port when the requested one (or its reload port) is busy: every MCP client spawns its own instance from
+    free port when the requested one (or a port of its web proxy) is busy: every MCP client spawns its own instance from
     the same config, and VS Code autostarts a workspace `.mcp.json` for Copilot next to Claude Code's spawn, so a
     fixed port meant `EADDRINUSE` and a bare "connection closed" in the client.
   - Who the user talks to: `setAgent()` / `currentAgent()` hold a roster of `{name, emoji}` and the current name

@@ -1264,6 +1264,21 @@ sections.paste = async () => {
   await p.context().close()
 }
 
+// live reload on the port of the server, bound like it: port + 10000 was open on every interface
+sections.reload = async () => {
+  const s = await serve('README.md', '--live')
+  const p = await newPage()
+  const connected = p.waitForEvent('websocket')
+  await p.goto(`${s.origin}/liascript/chat.html?${s.origin}/README.md`)
+  assert.strictEqual(new URL((await connected).url()).port, String(s.port), 'reload shares the port')
+  const other = Number(new URL(s.origin).port) + 10000
+  const open = await new Promise((resolve) => {
+    const c = net.connect(other, '0.0.0.0').once('connect', () => resolve(c.destroy() || true)).once('error', () => resolve(false))
+  })
+  assert.strictEqual(open, false, 'no second port')
+  await p.context().close()
+}
+
 async function main() {
   const names = process.argv.slice(2)
   const unknown = names.filter((name) => !sections[name])

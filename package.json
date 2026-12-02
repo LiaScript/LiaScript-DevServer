@@ -105,5 +105,10 @@
     "lmdb@2.8.5": true,
     "es5-ext@0.10.64": true,
     "@swc/core@1.15.11": true
+  },
+  "overrides": {
+    "reload": {
+      "ws": "^8.23.1"
+    }
   }
 }

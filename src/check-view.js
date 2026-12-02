@@ -400,7 +400,8 @@ sections.entries = async () => {
   const p = await newPage()
   const connected = p.waitForEvent('websocket')
   await p.goto(`${s.origin}/start`)
-  await connected
+  // on the server's own port, no second one open to the network
+  assert.strictEqual(new URL((await connected).url()).port, String(s.port), 'reload shares the port')
   await course(p).click('#lia-btn-next')
   await p.waitForURL(`${s.origin}/view?${s.origin}/README.md#2`)
   await p.evaluate(() => (window.shell = true))
