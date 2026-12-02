@@ -4,12 +4,13 @@
   "description": "LiaScript DevServer with the chat and the bridge to AI agents (MCP)",
   "main": "dist/index.js",
   "scripts": {
-    "build": "npm run pdfjs && npx parcel build src/index.ts --target main && npx parcel build --target teachers && npm run shebang && npm run lib && cp src/codex-bridge.js dist/codex-bridge.js",
+    "build": "npm run pdfjs && npx parcel build src/index.ts --target main && npx parcel build --target teachers && npm run shebang && npm run lib && cp src/codex-bridge.js dist/codex-bridge.js && cp src/opencode-plugin.js dist/opencode-plugin.js",
     "lib": "tsc --module commonjs -d --types node src/lib.ts --outDir dist",
     "pdfjs": "rm -rf views/pdfjs && mkdir views/pdfjs && cd node_modules/pdfjs-dist && cp -r LICENSE cmaps standard_fonts wasm iccs legacy/build/pdf.min.mjs legacy/build/pdf.worker.min.mjs legacy/web/pdf_viewer.mjs legacy/web/pdf_viewer.css legacy/web/images ../../views/pdfjs/",
     "codex": "node dist/codex-bridge.js",
     "test:mcp": "node src/check.js",
     "test:codex": "node src/check-codex.js",
+    "test:opencode": "node --test src/check-opencode.js",
     "shebang": "chmod +x dist/index.js",
     "release": "npm run release_win && npm run release_linux && npm run release_macos",
     "release_win": "pkg . -t node22-win --output release/windows/liascript-mcp -C GZip --no-bytecode --public-packages \"*\" --public",
@@ -96,7 +97,8 @@
       "node_modules/@liascript/editor/dist/**/*",
       "node_modules/@liascript/chat/dist/**/*",
       "node_modules/testcafe-hammerhead/lib/client/**/*",
-      "views/**/*"
+      "views/**/*",
+      "dist/opencode-plugin.js"
     ]
   },
   "allowScripts": {
