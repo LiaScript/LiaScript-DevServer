@@ -29,10 +29,11 @@ if (argv.v || argv.version) {
 if (argv.h || argv.help) {
   liascript()
 
-  console.log('init             put LiaAgent, the LiaScript skills and a')
-  console.log('                 .mcp.json into this folder, keeps existing files')
-  console.log('update           fetch LiaAgent and the skills again,')
-  console.log('                 replaces their files, keeps .mcp.json')
+  console.log('init             put LiaAgent, the LiaScript skills, .mcp.json,')
+  console.log('                 opencode.json and the OpenCode plugin into')
+  console.log('                 this folder, keeps existing files')
+  console.log('update           fetch LiaAgent and the skills again, replaces')
+  console.log('                 their files and the plugin, keeps the configs')
   console.log()
   console.log('-h  --help       show this help')
   console.log('-v  --version    show version information')

@@ -26,8 +26,8 @@ images against the default branch, where the `mcp` and `lms` pictures do not exi
 of the chat's look and commit the pictures.
 
 `build` always runs `shebang` and `lib` afterward. The bundle must not contain `package.json` (parcel takes JSON whole,
-also the contact for bugs): `readVersion()` in `src/lib.ts` reads the version at runtime. There is no separate lint or test script. The only automated
-check is `src/check.js`: it spawns `dist/index.js --mcp` in a temporary project folder (the chats land in its
+also the contact for bugs): `readVersion()` in `src/lib.ts` reads the version at runtime. There is no lint script. The checks are `npm run test:mcp`
+(`src/check.js`), `test:codex` (`src/check-codex.js`) and `test:opencode` (`src/check-opencode.js`). `src/check.js` spawns `dist/index.js --mcp` in a temporary project folder (the chats land in its
 `.chats/`, not in the repo), speaks JSON-RPC to it and treats every stdout line as protocol, so it also fails on a
 stray `console.log`. It also runs `views/teachers.js` in a `vm` sandbox and renders every persona. `--share` it runs against a y-webrtc signalling server of
 its own on loopback, with a werift tab that speaks `share/lia-rtc.mjs` (wrong key, restart of the signalling), and the
