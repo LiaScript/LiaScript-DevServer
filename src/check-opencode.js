@@ -171,7 +171,7 @@ test('pending events are capped, the oldest go first', async () => {
 test('a refused token stops the loop until get_state brings a new one', async () => {
   const env = await setup()
   env.responses.push(streamResponse(403))
-  await env.state(URL1)
+  assert.equal((await env.state(URL1)).watched, false, 'nobody watches a refused stream')
   await env.tick()
   assert.equal(env.fetches.length, 1)
   assert.equal(env.sleeps.filter((s) => s.ms !== 3000).length, 0)
@@ -180,6 +180,13 @@ test('a refused token stops the loop until get_state brings a new one', async ()
   env.responses.push(s)
   await env.state(URL2)
   assert.equal(env.fetches[1].url, URL2)
+})
+
+test('a stream that cannot connect is not reported as watched', async () => {
+  const env = await setup()
+  env.responses.push({ response: Promise.reject(new Error('ECONNREFUSED')) })
+  assert.equal((await env.state(URL1)).watched, false)
+  assert.match(env.logs.at(-1), /ECONNREFUSED/)
 })
 
 test('a stream that ends is opened again after a pause', async () => {

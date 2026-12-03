@@ -60,6 +60,7 @@ export const LiaScript = async ({ client }, deps = {}) => {
   let sessionID = null // the session that uses the liascript tools
   let reading = null // the events URL a read loop serves, null when none runs
   let generation = 0 // a new URL starts a new loop, the old one stops at its next turn
+  let connected = false // a stream is open, only then the result may say watched
   let busy = true // a tool result just came in, so the session runs
   let pending = []
   let timer = null
@@ -117,6 +118,7 @@ export const LiaScript = async ({ client }, deps = {}) => {
     }
     if (!res.ok) throw new Error('HTTP ' + res.status)
     log('watching ' + target.replace(/[0-9a-f]{32}/, '<token>'))
+    connected = true
     ready()
     const decoder = new TextDecoder()
     let rest = ''
@@ -147,6 +149,7 @@ export const LiaScript = async ({ client }, deps = {}) => {
         } catch (e) {
           log('stream error: ' + e)
         }
+        if (current()) connected = false
         ready()
         if (!current() || reading === null) return
         // events in between are replayed by liamcp to the next reader
@@ -173,8 +176,9 @@ export const LiaScript = async ({ client }, deps = {}) => {
       if (typeof data?.events !== 'string' || !data.events.includes('/agent/events/')) return
       url = data.events
       await read()
-      // the state was taken before the stream opened
-      data.watched = true
+      // the state was taken before the stream opened; a refused or failed
+      // stream must not say so, the model would stop looping wait_for_event
+      data.watched = connected
       if (part) part.text = JSON.stringify(data)
       else output.output = JSON.stringify(data)
     },
