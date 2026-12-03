@@ -101,6 +101,28 @@ function opencodeJson(root: string) {
   console.log('wrote  ', 'opencode.json')
 }
 
+// OpenCode has no channel and no Monitor: the plugin reads get_state.events in
+// their place (src/opencode-plugin.js). Ours while its first line says so
+const PLUGIN = path.join('.opencode', 'plugins', 'liascript.js')
+// the bundle's __dirname is src/ of the package, the plugin is copied to dist/ by the build
+const PLUGIN_SOURCE = path.join(__dirname, '..', 'dist', 'opencode-plugin.js')
+
+function opencodePlugin(root: string, update: boolean, from: string) {
+  const to = path.join(root, PLUGIN)
+  if (fs.existsSync(to) && !fs.readFileSync(to, 'utf8').startsWith('// liamcp OpenCode plugin')) {
+    console.log('kept    (your own)', PLUGIN)
+    return false
+  }
+  if (!update && fs.existsSync(to)) {
+    console.log('kept   ', PLUGIN)
+    return true
+  }
+  fs.mkdirSync(path.dirname(to), { recursive: true })
+  fs.copyFileSync(from, to)
+  console.log('wrote  ', PLUGIN)
+  return true
+}
+
 // Claude Code starts the server without asking (after the folder's trust prompt)
 function claudeSettings(root: string) {
   const file = path.join(root, '.claude', 'settings.json')
@@ -113,7 +135,7 @@ function claudeSettings(root: string) {
   console.log('wrote  ', '.claude/settings.json')
 }
 
-export async function init(update: boolean, root = process.cwd()) {
+export async function init(update: boolean, root = process.cwd(), plugin = PLUGIN_SOURCE) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'liamcp-'))
   try {
     const agent = await fetchRepo('https://github.com/LiaScript/LiaAgent', tmp)
@@ -132,6 +154,7 @@ export async function init(update: boolean, root = process.cwd()) {
     }
     mcpJson(root)
     opencodeJson(root)
+    if (opencodePlugin(root, update, plugin)) ours.push(PLUGIN)
     claudeSettings(root)
     gitignore(root, ours)
   } finally {

@@ -160,7 +160,8 @@ async function checkUpdate() {
     for (const f of ['CLAUDE.md', 'AGENTS.md', '.windsurfrules']) fs.writeFileSync(path.join(dir, f), '# LiaAgent\n\nnew\n')
   }
   const built = {}
-  new Function('require', 'exports', outputText)((id) => (id === 'isomorphic-git' ? { clone } : require(id)), built)
+  new Function('require', 'exports', '__dirname', outputText)((id) => (id === 'isomorphic-git' ? { clone } : require(id)), built, __dirname)
+  const plugin = path.join(__dirname, 'opencode-plugin.js')
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'liascript-update-'))
   const read = (f) => fs.readFileSync(path.join(root, f), 'utf8')
@@ -171,25 +172,30 @@ async function checkUpdate() {
     fs.writeFileSync(path.join(root, '.windsurfrules'), '# My project\n')
     fs.writeFileSync(path.join(root, '.gitignore'), 'dist')
     console.log = () => {}
-    await built.init(false, root)
+    await built.init(false, root, plugin)
     assert.strictEqual(read('CLAUDE.md'), '# LiaAgent\n\nold\n', 'init keeps what is there')
+    assert.strictEqual(read('.opencode/plugins/liascript.js'), fs.readFileSync(plugin, 'utf8'), 'init writes the OpenCode plugin')
     assert.deepStrictEqual(
       JSON.parse(read('opencode.json')).mcp.liascript.command,
       ['liamcp', '--mcp', '--live', '-i', 'journal.md'],
       'init writes opencode.json in the format of opencode 1.x and 2.x'
     )
     fs.writeFileSync(path.join(root, 'opencode.json'), '{"model":"x","mcp":{"servers":{"liascript":{"type":"local","command":["mine"]}}}}')
-    await built.init(true, root)
+    fs.appendFileSync(path.join(root, '.opencode/plugins/liascript.js'), '// old\n')
+    fs.writeFileSync(path.join(root, '.opencode/plugins/mine.js'), 'export const Mine = async () => ({})\n')
+    await built.init(true, root, plugin)
     console.log = log
     assert.strictEqual(read('CLAUDE.md'), '# LiaAgent\n\nnew\n', 'update replaces a file of LiaAgent')
     assert.strictEqual(read('AGENTS.md'), '# LiaAgent\n\nnew\n', 'and one with the former name')
     assert.strictEqual(read('.windsurfrules'), '# My project\n', "the user's own file stays")
     assert.strictEqual(JSON.parse(read('opencode.json')).mcp.servers.liascript.command[0], 'mine', 'and so does their opencode server entry')
+    assert.strictEqual(read('.opencode/plugins/liascript.js'), fs.readFileSync(plugin, 'utf8'), 'update replaces the OpenCode plugin')
+    assert.ok(fs.existsSync(path.join(root, '.opencode/plugins/mine.js')), 'and leaves plugins of the user alone')
     assert.strictEqual(urls[0], 'https://github.com/LiaScript/LiaAgent')
     assert.strictEqual(
       read('.gitignore'),
       'dist\n\n# liamcp init\nnode_modules/\n/CLAUDE.md\n/AGENTS.md\n/specs/\n' +
-        '/.claude/skills/liascript-syntax/\n/.agents/skills/liascript-syntax/\n',
+        '/.claude/skills/liascript-syntax/\n/.agents/skills/liascript-syntax/\n/.opencode/plugins/liascript.js\n',
       'init adds LiaAgent, the skills and node_modules to .gitignore once, never a file of the user'
     )
   } finally {

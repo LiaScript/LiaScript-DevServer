@@ -15,6 +15,7 @@ npm run build    # parcel-bundles src/index.ts -> dist/index.js, makes it execut
 npm run lib      # tsc-compiles src/lib.ts -> dist/lib.js (+ .d.ts), commonjs module, for programmatic use
 npm run shebang  # makes dist/index.js executable, the #! line is the first one of src/index.ts
 node src/check.js  # end-to-end check of --mcp against the BUILT dist/index.js, so run `npm run build` first
+node --test src/check-opencode.js  # the OpenCode plugin against a fake stream and client, no build needed
 node src/check-view.js  # the bar of view.html without --mcp, headless, also against the BUILT dist/ (same variables as below)
 node src/check-shell.js  # the bar of chat.html with --mcp, headless, also against the BUILT dist/ (same variables as below)
 node src/screenshots.js  # the README's pics/chat/*.png, headless (PLAYWRIGHT_MODULE_PATH, PLAYWRIGHT_CHROMIUM_PATH)
@@ -253,7 +254,7 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
   `claude --dangerously-load-development-channels server:<name>`). It must never negotiate protocol revision
   `2026-07-28` and never declare `claude/channel/permission`. Channels only work in the terminal UI, not in the
   chat panel of the VS Code extension (checked), so the instructions name four ways in order: channel, Monitor on
-  `get_state.events`, the Codex bridge, a loop of blocking `wait_for_event` (default 25 s, Copilot CLI ends tool
+  `get_state.events` (in OpenCode the plugin of `init` is that Monitor), the Codex bridge, a loop of blocking `wait_for_event` (default 25 s, Copilot CLI ends tool
   calls after 30 s). Nothing wakes an idle Copilot, so the MCP prompt `chat` (`/mcp.liascript.chat` in VS Code)
   starts that loop. While `watched`, a `chat` form returns at once with its `ask` id instead
   of blocking, otherwise the answer would arrive twice (tool result and stream line). Else it returns after 25 s (`ASK_MS`) with
@@ -288,6 +289,9 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
   start with `# LiaAgent` (or the former `# Teaching-Agent`) is the user's own and kept by both. `.mcp.json` gets the `liascript` server if it has
   none (`-i journal.md`; `start()` accepts a missing `.md` input, the agent writes it later), and
   `.claude/settings.json` `enabledMcpjsonServers` gets `liascript`, so Claude Code starts it without asking.
+  `opencode.json` gets the server the same way, and `.opencode/plugins/liascript.js` a copy of
+  `src/opencode-plugin.js` (the build puts it in `dist/`, `init` reads it there, also as a `pkg` asset); it is
+  LiaAgent's while its first line is `// liamcp OpenCode plugin`.
   `.gitignore` gets the missing lines of `node_modules/` and every path `put()` counts as LiaAgent's (written or
   kept, never the user's own), one per skill, so skills of the user stay in the repository.
 - **`src/share.ts` + `share/`** — `--share`: the server for a phone or another browser elsewhere over WebRTC,

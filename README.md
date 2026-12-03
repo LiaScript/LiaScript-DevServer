@@ -534,6 +534,15 @@ Claude Code is told about a click at once, in one of two ways:
   told to do so, there is nothing to set up. While it listens, forms in the
   chat do not keep it waiting; your answer arrives like a click.
 
+OpenCode has neither channels nor a Monitor tool, and it cuts every MCP call
+after 60 s. `liamcp init` therefore also writes the plugin
+`.opencode/plugins/liascript.js`, which OpenCode loads at its start: after the
+first `get_state` it reads the event stream in place of the Monitor and sends
+each click as a message into the session as soon as the agent is idle, marked
+as data from the page. Forms return at once, and the agent does not have to
+loop `wait_for_event`. Its log is `~/.local/share/opencode/log/liascript.log`.
+`liamcp update` replaces the plugin, unless you changed its first line.
+
 For Codex, call `wait_for_event` with `{ "timeout_s": 0 }` between work steps:
 it returns the next queued event immediately, or `{ "timeout": true }`.
 Post forms with `chat({ markdown, inputs, wait: false })`; this returns
