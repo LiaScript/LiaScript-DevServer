@@ -37,8 +37,14 @@ function whenExtension(go) {
 
 // The browser extension (extension/) lets the real page into the frame, with
 // the user's logins. Else the proxy of the server (--proxy), which off refuses.
+// A course on the LiaScript website opens in the player of this server: the
+// one of the site takes the address of the proxy for its course, and only
+// ours reports slides and quizzes (agent.js).
+// shortcut: a link to such a course in a web page behind the proxy still goes to the proxy (web.js), redirect it in the proxy of lib.ts if that matters
 function webPage(url) {
   var html = document.documentElement.dataset
+  var site = /^https?:\/\/liascript\.github\.io\/(?:course|nightly)\/(?:index\.html)?(\?.+)/i.exec(url)
+  if (site) return BASE + '/liascript/index.html' + site[1]
   return html.liaExtension == 'ready' && html.proxy != 'off' ? url : BASE + '/web?url=' + encodeURIComponent(url)
 }
 

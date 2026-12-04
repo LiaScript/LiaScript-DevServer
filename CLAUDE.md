@@ -167,7 +167,13 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
     public addresses only (SSRF: the page's scripts could otherwise read the LAN through the proxy). It checks the
     `lookup` of every hop and an IP in the URL itself, which asks no DNS. Ways in: `GET /web?url=` of the main app
     (redirect to the proxy, used by all of them), external links of a course in the shell (`agent.js`), the
-    address field of `#browse` (`chat.js`) and `goto({url})`. The state gets `web`, `getState().url` becomes
+    address field of `#browse` (`chat.js`) and `goto({url})`. A link to the player of the LiaScript website
+    (`liascript.github.io/course/?<url>`, also `nightly`) never goes to the proxy, where that player took the
+    proxy's address for its course: `webPage()` of `chat.js` opens the course in the player of this server. `agent.js`
+    reports a course of another server as `file: ''` and `web: <that link>`, with slide, title and activities, so
+    `getState().url` leads back to it; `needsHelp()` counts per `file || web`. The section tools know only files of
+    root. A link to such a course inside a proxied page still goes to the proxy. Check: section `website` of
+    `src/check-shell.js`. The state gets `web`, `getState().url` becomes
     `chat.html?web=…`, and the event context carries `web` only while it is set (`eventContext()`). Limit: a
     relative `pushState` resolves against the `<base>` and throws, so single page apps break. `views/web.js` polls
     address and title every second, `pushState` and a replaced `<title>` fire no event. `--proxy off|read|full` (11th

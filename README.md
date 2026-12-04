@@ -789,6 +789,13 @@ another site in a course. `--proxy` decides how:
 - `full` (experimental): everything goes through the devServer, with cookies,
   forms and single page apps, in memory only. Some sites hang Firefox.
 
+A link to a course on the LiaScript website
+(`https://liascript.github.io/course/?<address of its Markdown>`) opens in the
+player of the devServer instead, so the agent sees its slides and quizzes like
+those of your own course. Its scripts then run with the rights of your own
+courses: they can read the files of the project and write in the chat. Open
+only courses you trust.
+
 For pages with your own logins (a forum, an LMS, social media) the browser
 extension in the folder
 [`extension/`](https://github.com/LiaScript/LiaScript-DevServer/tree/mcp/extension)

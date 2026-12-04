@@ -1367,7 +1367,7 @@ export async function start(
           }
           checked.view = agents.view
         }
-        if (needsHelp(checked, state.file)) {
+        if (needsHelp(checked, state.file || state.web)) {
           checked.help = 'true'
           if (!progress) {
             pending = true

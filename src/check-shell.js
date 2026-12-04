@@ -25,6 +25,7 @@ function write(file, text) {
 }
 write('README.md', '<!--\nauthor: Test\nlanguage: en\n-->\n\n# Start\n\nOne\n\n## Two\n\nTwo\n\n## Three\n\nThree\n')
 write('unit-2/respiration.md', '# Respiration\n\nOne\n\n## In the cell\n\nTwo\n')
+write('unit-2/quiz.md', '# Quiz\n\nSix times seven?\n\n    [[42]]\n\n## Next\n\nTwo\n')
 write('unit-2/links.md', '# Links\n\n[pdf](a.pdf) [deep](a.pdf#page=2) [linked](linked.pdf) [app](app/index.html) [course](respiration.md)\n')
 write('unit-2/app/index.html', `<!doctype html><link rel="stylesheet" href="style.css"><p>App</p>
   <script type="module" src="main.mjs"></script>`)
@@ -1173,6 +1174,48 @@ sections.goto = async () => {
   // and back to a course
   state = await go({ file: 'README.md', slide: 2 })
   assert.deepStrictEqual([state.file, state.slide, state.page], ['README.md', 2, 0])
+}
+
+// A link to a course on the LiaScript website: the player of the site would
+// take the address of the proxy for its course, so the one of this server
+// shows it and reports slide and quizzes like for a file of the project
+sections.website = async () => {
+  const s = await serve('README.md')
+  // the course of another server
+  const other = await serve('README.md')
+  const link = `https://liascript.github.io/course/?${other.origin}/unit-2/quiz.md`
+  const p = await openShell(`${s.origin}/liascript/chat.html?web=${encodeURIComponent(link + '#2')}`)
+  assert.strictEqual((await course(p)).url(), `${s.origin}/liascript/index.html?${other.origin}/unit-2/quiz.md#2`)
+  async function until(what, done) {
+    let state
+    for (let i = 0; i < 50 && !done((state = await s.state())); i++) await new Promise((r) => setTimeout(r, 100))
+    assert.ok(done(state), what + ': ' + JSON.stringify(state))
+    return state
+  }
+  // no file of root, and url leads back here
+  let state = await until('reported', (state) => state.web && state.slide === 2)
+  assert.deepStrictEqual([state.file, state.web], ['', link])
+  assert.strictEqual(state.url, `${s.origin}/liascript/chat.html?web=${encodeURIComponent(link)}`)
+
+  // goto: its slides, and from a file of the project the link again
+  state = await s.ask('goto', { slide: 1 })
+  assert.deepStrictEqual([state.file, state.web, state.slide], ['', link, 1])
+  state = await s.ask('goto', { file: 'README.md' })
+  assert.deepStrictEqual([state.file, state.web, state.warning], ['README.md', '', undefined])
+  state = await s.ask('goto', { url: link })
+  assert.deepStrictEqual([state.file, state.web, state.warning], ['', link, undefined])
+
+  // the third wrong answer of a quiz asks the agent for help
+  const frame = p.frameLocator('#course')
+  for (const answer of ['1', '2', '3']) {
+    await frame.locator('.lia-quiz input').fill(answer)
+    await frame.locator('.lia-quiz__check').click()
+  }
+  let event
+  do event = await s.ask('wait_for_event', { timeout_s: 2 })
+  while (!event.timeout && !(event.type === 'activity' && event.params.help))
+  assert.deepStrictEqual([event.params.kind, event.params.trial, event.context.web, event.context.file], ['quiz', '3', link, ''])
+  await p.context().close()
 }
 
 // Claude Code's Monitor cuts a line at about 500 characters: a long selection
