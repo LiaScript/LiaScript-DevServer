@@ -73,7 +73,8 @@ async function check() {
   }
   const post = (body) => new Promise((resolve, reject) => {
     const req = http.request(origin + '/agent', { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' } }, (res) => {
-      res.resume(); res.on('end', () => { assert.strictEqual(res.statusCode, 204); resolve() })
+      // a chat post answers with its entry; reject, a throw in here skipped finally and left the bridge on the port
+      res.resume(); res.on('end', () => { try { assert.strictEqual(res.statusCode, body.type === 'chat' ? 200 : 204); resolve() } catch (e) { reject(e) } })
     })
     req.on('error', reject); req.end(JSON.stringify(body))
   })
