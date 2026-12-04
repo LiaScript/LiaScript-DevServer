@@ -1,4 +1,4 @@
-// `lialms init` and `lialms update`: the teaching agent, the LiaScript skills and
+// `lialms init` and `lialms update`: LiaAgent, the LiaScript skills and
 // a .mcp.json in the current folder. isomorphic-git fetches them, so it works
 // where git cannot be installed, like git.ts.
 import * as fs from 'fs'
@@ -24,19 +24,45 @@ const AGENT = [
 const SKILLS = ['.claude/skills', '.agents/skills']
 
 // update replaces, init keeps what is there. A file of the user's own (CLAUDE.md
-// of another project) stays in both: every generated one starts with this
+// of another project) stays in both: every generated one starts with the name
+// of the project, which was Teaching-Agent before LiaAgent
 function foreign(file: string) {
-  return fs.statSync(file).isFile() && !fs.readFileSync(file, 'utf8').startsWith('# Teaching-Agent')
+  return fs.statSync(file).isFile() && !/^# (LiaAgent|Teaching-Agent)/.test(fs.readFileSync(file, 'utf8'))
 }
 
+// true if the path is LiaAgent's or a skill's (written or kept), false for the user's own
 function put(from: string, root: string, rel: string, update: boolean) {
   const to = path.join(root, rel)
-  if (fs.existsSync(to) && foreign(to)) return console.log('kept    (your own)', rel)
-  if (!update && fs.existsSync(to)) return console.log('kept   ', rel)
+  if (fs.existsSync(to) && foreign(to)) {
+    console.log('kept    (your own)', rel)
+    return false
+  }
+  if (!update && fs.existsSync(to)) {
+    console.log('kept   ', rel)
+    return true
+  }
   fs.rmSync(to, { recursive: true, force: true })
   fs.mkdirSync(path.dirname(to), { recursive: true })
   fs.cpSync(from, to, { recursive: true })
   console.log('wrote  ', rel)
+  return true
+}
+
+// init and update bring LiaAgent and the skills back, the course's repository
+// does not need them, nor node_modules. Adds the missing lines, keeps the rest;
+// one line per skill, so skills of the user's own stay in the repository
+function gitignore(root: string, ours: string[]) {
+  const file = path.join(root, '.gitignore')
+  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+  const have = new Set(text.split(/\r?\n/).map((line) => line.trim()))
+  const lines = ['node_modules/'].concat(
+    ours.map((rel) => '/' + rel.split(path.sep).join('/') + (fs.statSync(path.join(root, rel)).isDirectory() ? '/' : ''))
+  )
+  const missing = lines.filter((line) => !have.has(line))
+  if (!missing.length) return console.log('kept   ', '.gitignore')
+  const before = text === '' ? '' : text.endsWith('\n') ? '\n' : '\n\n'
+  fs.writeFileSync(file, text + before + '# lialms init\n' + missing.join('\n') + '\n')
+  console.log('wrote  ', '.gitignore')
 }
 
 async function fetchRepo(url: string, tmp: string) {
@@ -61,6 +87,42 @@ function mcpJson(root: string) {
   console.log('wrote  ', '.mcp.json')
 }
 
+// opencode does not read .mcp.json; mcp.<name> works in 1.x and 2.x, mcp.servers.<name> only in 2.x
+function opencodeJson(root: string) {
+  const file = path.join(root, 'opencode.json')
+  const config = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { $schema: 'https://opencode.ai/config.json' }
+  config.mcp = config.mcp || {}
+  if (config.mcp.liascript || config.mcp.servers?.liascript) return console.log('kept   ', 'opencode.json')
+  config.mcp.liascript = {
+    type: 'local',
+    command: [(process as any).pkg ? process.execPath : 'lialms', '--mcp', '--live', '-i', 'journal.md'],
+  }
+  fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n')
+  console.log('wrote  ', 'opencode.json')
+}
+
+// OpenCode has no channel and no Monitor: the plugin reads get_state.events in
+// their place (src/opencode-plugin.js). Ours while its first line says so
+const PLUGIN = path.join('.opencode', 'plugins', 'liascript.js')
+// the bundle's __dirname is src/ of the package, the plugin is copied to dist/ by the build
+const PLUGIN_SOURCE = path.join(__dirname, '..', 'dist', 'opencode-plugin.js')
+
+function opencodePlugin(root: string, update: boolean, from: string) {
+  const to = path.join(root, PLUGIN)
+  if (fs.existsSync(to) && !fs.readFileSync(to, 'utf8').startsWith('// liamcp OpenCode plugin')) {
+    console.log('kept    (your own)', PLUGIN)
+    return false
+  }
+  if (!update && fs.existsSync(to)) {
+    console.log('kept   ', PLUGIN)
+    return true
+  }
+  fs.mkdirSync(path.dirname(to), { recursive: true })
+  fs.copyFileSync(from, to)
+  console.log('wrote  ', PLUGIN)
+  return true
+}
+
 // Claude Code starts the server without asking (after the folder's trust prompt)
 function claudeSettings(root: string) {
   const file = path.join(root, '.claude', 'settings.json')
@@ -73,21 +135,28 @@ function claudeSettings(root: string) {
   console.log('wrote  ', '.claude/settings.json')
 }
 
-export async function init(update: boolean, root = process.cwd()) {
+export async function init(update: boolean, root = process.cwd(), plugin = PLUGIN_SOURCE) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lialms-'))
   try {
-    const agent = await fetchRepo('https://github.com/LiaScript/teaching-agent', tmp)
+    const agent = await fetchRepo('https://github.com/LiaScript/LiaAgent', tmp)
     const skills = path.join(await fetchRepo('https://github.com/LiaScript/skills', tmp), 'skills')
 
+    const ours: string[] = []
     for (const rel of AGENT) {
-      if (fs.existsSync(path.join(agent, rel))) put(path.join(agent, rel), root, rel, update)
+      if (fs.existsSync(path.join(agent, rel)) && put(path.join(agent, rel), root, rel, update)) ours.push(rel)
     }
     for (const name of fs.readdirSync(skills)) {
       if (!fs.existsSync(path.join(skills, name, 'SKILL.md'))) continue
-      for (const dir of SKILLS) put(path.join(skills, name), root, path.join(dir, name), update)
+      for (const dir of SKILLS) {
+        const rel = path.join(dir, name)
+        if (put(path.join(skills, name), root, rel, update)) ours.push(rel)
+      }
     }
     mcpJson(root)
+    opencodeJson(root)
+    if (opencodePlugin(root, update, plugin)) ours.push(PLUGIN)
     claudeSettings(root)
+    gitignore(root, ours)
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
   }

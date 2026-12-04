@@ -6,6 +6,7 @@ node_modules
 .env
 .playwright-mcp
 views/teachers.js
+views/pdfjs
 # local packs, the demo course and its chats, the MCP configs of this checkout
 *.tgz
 .chats/

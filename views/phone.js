@@ -157,6 +157,7 @@
       peek.hidden = true
       applyDock()
     }
+    updateDevices()
   }
 
   toCourse.addEventListener('click', function () {

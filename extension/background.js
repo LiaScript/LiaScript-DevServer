@@ -7,7 +7,7 @@ var HEADERS = ['x-frame-options', 'content-security-policy', 'content-security-p
 function shell(url) {
   try {
     var u = new URL(url)
-    return /^(localhost|127\.0\.0\.1)$/.test(u.hostname) && u.pathname == '/liascript/chat.html' ? u.origin : ''
+    return /^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^\/liascript\/chat(-devices)?\.html$/.test(u.pathname) ? u.origin : ''
   } catch (e) {
     return ''
   }

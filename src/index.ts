@@ -1,5 +1,5 @@
+#!/usr/bin/env node
 const argv = require('minimist')(process.argv.slice(2))
-import packageJson from '../package.json'
 
 // with --mcp stdout carries the MCP protocol, everything else goes to stderr
 if (argv.mcp) console.log = console.error
@@ -22,18 +22,20 @@ function liascript() {
 }
 
 if (argv.v || argv.version) {
-  console.log('DevServer:', packageJson.version.split('--')[0])
-  console.log('LiaScript:', packageJson.version.split('--')[1])
+  const [devserver, liascript = ''] = server.version.split('--')
+  console.log('DevServer:', devserver)
+  console.log('LiaScript:', liascript)
   process.exit()
 }
 
 if (argv.h || argv.help) {
   liascript()
 
-  console.log('init             put the teaching agent, the LiaScript skills and a')
-  console.log('                 .mcp.json into this folder, keeps existing files')
-  console.log('update           fetch the teaching agent and the skills again,')
-  console.log('                 replaces their files, keeps .mcp.json')
+  console.log('init             put LiaAgent, the LiaScript skills, .mcp.json,')
+  console.log('                 opencode.json and the OpenCode plugin into')
+  console.log('                 this folder, keeps existing files')
+  console.log('update           fetch LiaAgent and the skills again, replaces')
+  console.log('                 their files and the plugin, keeps the configs')
   console.log()
   console.log('-h  --help       show this help')
   console.log('-v  --version    show version information')
@@ -79,6 +81,9 @@ if (argv.h || argv.help) {
   console.log('                 the document only, no logins) or full (experimental:')
   console.log('                 everything, cookies, forms, single page apps; some')
   console.log('                 sites hang Firefox, the browser extension is safer)')
+  console.log('    --pdf        experimental: PDFs in the chat of --mcp open in a')
+  console.log('                 viewer that tells the agent page and selection,')
+  console.log('                 the agent can open them and turn their pages')
   console.log()
   console.log('-r  --responsiveVoice  add optional responsiveVoice support,')
   console.log('                       or pass your own responsiveVoice key.')
@@ -183,6 +188,7 @@ function serve() {
       argv.mcp || !!argv.agent,
       watch,
       argv.proxy,
+      argv.pdf,
     )
     .then(() => {
       if (argv.agent) host(typeof argv.agent == 'string' ? argv.agent : 'claude').catch((e) => console.error('🤖', e.message))

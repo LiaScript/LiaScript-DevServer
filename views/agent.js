@@ -4,6 +4,10 @@
 
 ;(function () {
   var file = filename__
+  // a course of another server is no file of root: the agent gets its address
+  // as the link to the LiaScript website, which webPage() of the shell opens here
+  var web = file[0] == '?' ? 'https://liascript.github.io/course/' + file : ''
+  if (web) file = ''
   var timer
   while (file[0] == '/') file = file.slice(1)
   try {
@@ -13,6 +17,7 @@
   function ctx() {
     return {
       file: file,
+      web: web,
       slide: slide(),
       title: document.title,
       selection: String(getSelection()).slice(0, 2000),

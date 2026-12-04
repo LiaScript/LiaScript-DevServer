@@ -12,7 +12,8 @@ var say = document.getElementById('say')
 
 // ?/home/… is the file listing of the project, ?web=<url> a web page, else
 // ?<url> the course
-var web = new URLSearchParams(location.search).get('web') || ''
+// a file may have a query with web= of its own
+var web = Bar.isHome(location.search) ? '' : new URLSearchParams(location.search).get('web') || ''
 if (web) {
   whenExtension(function () {
     course.src = webPage(web)
@@ -36,8 +37,14 @@ function whenExtension(go) {
 
 // The browser extension (extension/) lets the real page into the frame, with
 // the user's logins. Else the proxy of the server (--proxy), which off refuses.
+// A course on the LiaScript website opens in the player of this server: the
+// one of the site takes the address of the proxy for its course, and only
+// ours reports slides and quizzes (agent.js).
+// shortcut: a link to such a course in a web page behind the proxy still goes to the proxy (web.js), redirect it in the proxy of lib.ts if that matters
 function webPage(url) {
   var html = document.documentElement.dataset
+  var site = /^https?:\/\/liascript\.github\.io\/(?:course|nightly)\/(?:index\.html)?(\?.+)/i.exec(url)
+  if (site) return BASE + '/liascript/index.html' + site[1]
   return html.liaExtension == 'ready' && html.proxy != 'off' ? url : BASE + '/web?url=' + encodeURIComponent(url)
 }
 
@@ -82,6 +89,7 @@ var TEXTS = {
     'Drag to resize the input': 'Ziehen, um die Eingabe zu vergrößern',
     'Resize the input': 'Eingabe vergrößern oder verkleinern',
     'Could not upload the file': 'Die Datei konnte nicht hochgeladen werden',
+    'Enlarged picture': 'Vergrößertes Bild',
     'not delivered': 'nicht zugestellt',
     'No longer open': 'Nicht mehr offen',
     'Open question ↑': 'Offene Frage ↑',
@@ -100,7 +108,23 @@ var TEXTS = {
     'Open a web page': 'Webseite öffnen',
     'Web address': 'Webadresse',
     'Back to the start of the course': 'Zurück zum Anfang des Kurses',
-    'Files in this folder': 'Dateien in diesem Ordner',
+    Files: 'Dateien',
+    'Project folder': 'Projektordner',
+    Devices: 'Geräte',
+    'Preview on different devices': 'Vorschau auf verschiedenen Geräten',
+    'Web page': 'Webseite',
+    Phone: 'Handy',
+    'Preview device': 'Gerät für die Vorschau',
+    'Rotate device': 'Gerät drehen',
+    Rotate: 'Drehen',
+    'Scale the device to fit the window': 'Das Gerät an das Fenster anpassen',
+    Fit: 'Anpassen',
+    'Show at actual size (scroll)': 'In Originalgröße zeigen (scrollen)',
+    'Display scaling inside the device': 'Skalierung der Anzeige im Gerät',
+    Phones: 'Handys',
+    'Desktop & beamer': 'Desktop & Beamer',
+    'Responsive (fill window)': 'Responsiv (ganzes Fenster)',
+    Scaling: 'Skalierung',
     'Open on a phone': 'Auf dem Handy öffnen',
     'Scan it with the phone: course and chat open there, you continue where you are.':
       'Mit dem Handy scannen: Kurs und Chat öffnen sich dort, es geht an derselben Stelle weiter.',
@@ -172,6 +196,9 @@ function localize() {
     )
     .forEach(translate)
   showSessions(sessionList)
+  preview.retranslate()
+  shownPath = null
+  showPath()
   chatLang()
 }
 
@@ -236,69 +263,108 @@ course.addEventListener('load', function () {
 // to it but asking the agent.
 var homeCourse = ''
 var homeButton = document.getElementById('home')
-tr(homeButton, 'Back to the start of the course', 'title')
-tr(homeButton, 'Back to the start of the course', 'aria-label')
 
 function showHome() {
   var away = !!homeCourse
   try {
     away = away && !(isPlayer() && new URL(course.contentWindow.location.search.slice(1)).pathname == BASE + '/' + encodeURI(homeCourse))
   } catch (e) {}
-  homeButton.hidden = !away
+  // off, it would lose the keys: they go on in the course it opened
+  var keys = !away && document.activeElement == homeButton
+  homeButton.disabled = !away
+  if (keys) course.focus()
 }
 course.addEventListener('load', showHome)
 homeButton.addEventListener('click', function () {
   course.src = 'index.html?' + location.origin + BASE + '/' + encodeURI(homeCourse)
+  showCourse()
 })
 
-// The listing of the folder of the course or file (a PDF, a text) in the
-// frame, its own breadcrumbs lead further up. Only for this server, not the web.
-var filesButton = document.getElementById('files')
-tr(filesButton, 'Files in this folder', 'title')
-tr(filesButton, 'Files in this folder', 'aria-label')
-
-function courseFolder() {
-  try {
-    var where = course.contentWindow.location.pathname.slice(BASE.length)
-    if (isPlayer()) {
-      var file = new URL(course.contentWindow.location.search.slice(1))
-      if (file.origin != location.origin) return null
-      where = '/home' + file.pathname.slice(BASE.length).replace(/^\/+/, '/')
-    } else if (!where.startsWith('/home/') || isListing()) return null
-    return BASE + where.replace(/\/[^/]*$/, '')
-  } catch (e) {
-    return null
-  }
+// What the user opens shows in the course, on a phone instead of the chat
+// (phone.js). Not shell(): during the replay of a stream it is no click.
+function showCourse() {
+  document.dispatchEvent(new CustomEvent('lia:shell', { detail: { kind: 'goto' } }))
 }
 
-// the listing of views/layouts/index.hbs, a file shows in the frame as it is
-function isListing() {
+// The path to what is in the frame (bar.js), of a web page its host. A page
+// that tells nothing leaves it as it is. Its links load in the frame.
+var pathBar = document.getElementById('path')
+var shownPath = null
+
+function showPath() {
+  var search = ''
   try {
-    return course.contentDocument.body.hasAttribute('data-listing')
+    search = Bar.searchOf(course.contentWindow.location, BASE)
+  } catch (e) {}
+  search = web ? '?' + web : search || location.search
+  if (search == shownPath) return
+  shownPath = search
+  Bar.render(pathBar, search, BASE, t)
+}
+showPath()
+pathBar.addEventListener('click', function (e) {
+  // with a modifier it opens a tab of its own
+  if (e.target.closest('a') && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) showCourse()
+})
+
+// Listings and files do not report like the player: no course is open, and F5
+// comes back to them. Links of a course to files open in the frame (bar.js).
+var clicks = Bar.clicks(course, BASE)
+
+function showFile(search, hash, title, reports) {
+  if (!Bar.isHome(search)) return
+  history.replaceState(null, '', location.pathname + search + hash)
+  // an image, a text or a PDF has no title
+  document.title = title || Bar.parse(search, BASE).file
+  // the viewer of --pdf (pdf.js) does it itself, with page and selection
+  if (reports) return
+  var where = search.slice(1).split('?')[0]
+  try {
+    where = decodeURIComponent(where)
+  } catch (e) {}
+  post({ type: 'state', context: { file: '', title: where } }).catch(function () {})
+}
+
+// false if the frame cannot be read
+function readFile() {
+  try {
+    var at = course.contentWindow.location
+    var title = course.contentDocument.title
+    var reports = course.contentDocument.documentElement.dataset.viewer == 'pdf'
+    // this origin again, no web page
+    web = ''
+    showFile(Bar.searchOf(at, BASE), at.hash, title, reports)
+    return true
   } catch (e) {
     return false
   }
 }
-course.addEventListener('load', function () {
-  filesButton.hidden = courseFolder() == null
-})
-filesButton.addEventListener('click', function () {
-  var folder = courseFolder()
-  if (folder != null) course.src = folder
-})
 
-// The file listing does not report like the player: no course is open, and
-// F5 comes back to the folder. Its links stay in the frame.
-course.addEventListener('load', function () {
+// the keys of the shell and of the frame: the browser would print this page
+// with only the part of the course that the frame shows
+function printCourse(e) {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() != 'p') return
   try {
-    var where = course.contentWindow.location.pathname.slice(BASE.length)
-    // this origin again, no web page
+    // fails for another origin, then the browser prints as usual
+    var print = course.contentWindow.print
+    e.preventDefault()
+    print.call(course.contentWindow)
+  } catch (err) {}
+}
+addEventListener('keydown', printCourse, true)
+
+course.addEventListener('load', function () {
+  var file = clicks.take()
+  if (readFile()) {
+    var win = course.contentWindow
+    clicks.watch(win)
+    win.addEventListener('hashchange', readFile)
+    win.addEventListener('keydown', printCourse, true)
+  } else if (file) {
     web = ''
-    if (!where.startsWith('/home')) return
-    history.replaceState(null, '', location.pathname + '?' + where)
-    document.title = course.contentDocument.title
-    post({ type: 'state', context: { file: '', title: decodeURIComponent(where) } }).catch(function () {})
-  } catch (e) {}
+    showFile(file.search, file.hash, '')
+  }
+  showPath()
 })
 
 // A web page reports through views/web.js from the origin of the proxy, or
@@ -315,15 +381,53 @@ addEventListener('message', function (e) {
   web = m.web
   history.replaceState(null, '', location.pathname + '?web=' + encodeURIComponent(web))
   document.title = String(m.title)
+  showPath()
   post({ type: 'state', context: { file: '', web: web, title: m.title, selection: m.selection } }).catch(function () {})
 })
 
-// the address field: any web page, read together with the chat
+// What folds out below the bar, each with its button: one at a time, null
+// closes them
 var address = document.getElementById('address')
-document.getElementById('browse').addEventListener('click', function () {
-  address.hidden = !address.hidden
-  if (address.hidden) return
+var browse = document.getElementById('browse')
+var sharePanel = document.getElementById('share')
+var phone = document.getElementById('phone')
+var popovers = [
+  { panel: address, button: browse },
+  { panel: sharePanel, button: phone },
+]
+
+function openPopover(el) {
+  popovers.forEach(function (p) {
+    p.panel.hidden = p.panel != el
+    p.button.setAttribute('aria-expanded', String(p.panel == el))
+  })
+}
+
+function closePopover(el) {
+  if (!el.hidden) openPopover(null)
+}
+
+document.addEventListener('keydown', function (e) {
+  if (e.key != 'Escape') return
+  var open = popovers.filter(function (p) {
+    return !p.panel.hidden
+  })[0]
+  if (!open) return
+  // back to its button, unless the keys are somewhere else, e.g. in the chat
+  var now = document.activeElement
+  var here = now == document.body || popovers.some(function (p) {
+    return p.panel.contains(now) || p.button == now
+  })
+  openPopover(null)
+  if (here) open.button.focus()
+})
+
+// the address field: any web page, read together with the chat
+browse.addEventListener('click', function () {
+  if (!address.hidden) return closePopover(address)
+  openPopover(address)
   address.url.value = web
+  address.url.focus()
   address.url.select()
 })
 address.addEventListener('submit', function (e) {
@@ -332,7 +436,8 @@ address.addEventListener('submit', function (e) {
   if (!url) return
   if (!/^https?:\/\//i.test(url)) url = 'https://' + url
   course.src = webPage(url)
-  address.hidden = true
+  closePopover(address)
+  showCourse()
 })
 
 // LiaScript's light or dark mode, not the system's: the player keeps it in
@@ -363,7 +468,11 @@ window.addEventListener('storage', function (e) {
 var lia = document.createElement('lia-chat')
 try {
   lia.setAttribute('base', new URL('.', decodeURIComponent(location.search.slice(1))).href)
-} catch (e) {}
+} catch (e) {
+  // a listing, file or web page: the project folder, else the app takes the
+  // address of the shell (chat.html?/homeuploads/a.png)
+  lia.setAttribute('base', location.origin + BASE + '/')
+}
 // the forms of the shell in the messages submit, their handler stops it
 lia.iframe.sandbox.add('allow-forms')
 log.append(lia)
@@ -528,6 +637,16 @@ lia.iframe.addEventListener('load', function () {
     true,
   )
   dropOn(doc)
+  // a click on a picture enlarges it as in a course: LIA.img.click is only a
+  // stub in @liascript/chat, so the shell shows it over the whole page
+  var LIA = doc.defaultView.LIA
+  if (LIA && LIA.img)
+    LIA.img.click = function (url) {
+      // the CSP of the shell loads pictures of this server only
+      if (new URL(url, location.href).origin != location.origin) return open(url, '_blank', 'noopener')
+      zoom.firstElementChild.src = url
+      zoom.showModal()
+    }
   new MutationObserver(place).observe(doc.body, { childList: true, subtree: true })
   place()
 })
@@ -545,7 +664,8 @@ function add(who, text, extra, agent, t) {
     user: who == 'ai' ? (agent ? agent.label || agent.name : 'AI') : '',
     self: who != 'ai',
     time: Date.parse(time.dateTime),
-    message: who == 'me' ? breaks(text) : text,
+    // what the user attached lies in uploads/ of the project, not of the course's folder
+    message: who == 'me' ? breaks(text).replace(/\]\(uploads\//g, '](' + location.origin + BASE + '/uploads/') : text,
   })
 
   var msg = document.createElement('div')
@@ -624,8 +744,10 @@ function content(msg) {
 
 // ------------------------------------------------------------------ agents
 
-// who the user talks to, on the button and in the robots of a workflow
+// who the user talks to, on the button of the bar, the head of the chat and in
+// the robots of a workflow
 var who = document.getElementById('who')
+var chatButton = document.getElementById('chat-button')
 var team = document.getElementById('agents')
 var current = ''
 var currentAgent // {name, emoji, label} of the current agent, if there is one
@@ -641,12 +763,19 @@ function showAgents(agents) {
   currentAgent = now
   // the learner view: only the agent who teaches, larger on the stage
   document.body.classList.toggle('learner', agents.view == 'learner')
-  who.textContent = ''
-  // the green dot: the agent the user talks to, here and in the robots
-  var face = document.createElement('span')
-  face.className = now ? 'face live' : 'face'
-  face.append(Avatar.bot(now, 22))
-  who.append(face, now ? now.label || now.name : 'LiaAgent')
+  var name = now ? now.label || now.name : 'LiaAgent'
+  ;[who, chatButton].forEach(function (el) {
+    // the green dot: the agent the user talks to, here and in the robots
+    var face = document.createElement('span')
+    face.className = now ? 'face live' : 'face'
+    face.append(Avatar.bot(now, 22))
+    var label = document.createElement('span')
+    label.className = 'label'
+    label.textContent = name
+    el.textContent = ''
+    el.append(face, label)
+  })
+  chatButton.setAttribute('aria-label', name)
 
   team.textContent = ''
   ;(agents.list || []).forEach(function (agent) {
@@ -964,6 +1093,51 @@ var REM = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
 var dock = { on: innerWidth >= WIDE, width: 26 * REM }
 var dockButton = document.getElementById('dock')
 
+// the height of the bar, which the devices make higher
+var topBar = document.getElementById('top')
+new ResizeObserver(function () {
+  document.body.style.setProperty('--top', px(topBar.offsetHeight))
+  // a floating chat makes room for it
+  applyDock()
+}).observe(topBar)
+
+// The device preview only resizes the frame. A listing, a file or a web page
+// has none, and a phone is one itself.
+var preview = devicePreview(
+  {
+    button: document.getElementById('devices'),
+    row: document.getElementById('row'),
+    device: document.getElementById('device'),
+    rotate: document.getElementById('rotate'),
+    fit: document.getElementById('fit'),
+    actual: document.getElementById('actual'),
+    scaling: document.getElementById('scaling'),
+    size: document.getElementById('size'),
+    stage: document.getElementById('view'),
+    holder: document.getElementById('holder'),
+    frame: course,
+  },
+  t,
+)
+
+// phone.js calls it as well, when the window gets narrow or wide
+function updateDevices() {
+  var player = isPlayer()
+  try {
+    // nothing has loaded yet: what the address asks for
+    if (course.contentWindow.location.href == 'about:blank') player = !web && !/^\?\/home/.test(location.search)
+  } catch (e) {}
+  preview.setEnabled(player && innerWidth >= WIDE)
+}
+updateDevices()
+course.addEventListener('load', updateDevices)
+
+// /device of older versions comes here with the devices open
+if (/\/chat-devices\.html$/.test(location.pathname)) {
+  preview.setOpen(true)
+  history.replaceState(history.state, '', BASE + '/liascript/chat.html' + location.search + location.hash)
+}
+
 function docked() {
   return document.body.classList.contains('docked')
 }
@@ -981,7 +1155,7 @@ function applyDock() {
   dockButton.setAttribute('aria-pressed', String(dock.on))
   tr(dockButton, dock.on ? 'Float over the course' : 'Dock at the side', 'title')
   tr(dockButton, dock.on ? 'Float over the course' : 'Dock at the side', 'aria-label')
-  // closed, the button floats and the course has the whole width
+  // closed, the course has the whole width
   document.body.classList.toggle('docked', dock.on && room && box.open)
   if (!docked()) return clamp()
   document.body.style.setProperty('--dock', px(dockWidth(dock.width)))
@@ -994,15 +1168,16 @@ dockButton.addEventListener('click', function () {
   save()
 })
 
-// keeps the whole chat, open or not, on the screen
+// keeps the chat on the screen, below the bar
 function clamp() {
-  // the CSS holds a docked one in place, its floating place stays as it was
-  if (docked()) return
+  // the CSS holds a docked one in place, its floating place stays as it was,
+  // and a closed one has no size
+  if (docked() || !box.open) return
   var rect = box.getBoundingClientRect()
   var right = parseFloat(getComputedStyle(box).right)
   var bottom = parseFloat(getComputedStyle(box).bottom)
   box.style.right = px(Math.max(0, Math.min(right, innerWidth - rect.width)))
-  box.style.bottom = px(Math.max(0, Math.min(bottom, innerHeight - rect.height)))
+  box.style.bottom = px(Math.max(0, Math.min(bottom, innerHeight - rect.height - topBar.offsetHeight)))
 }
 
 function save() {
@@ -1032,7 +1207,20 @@ try {
 } catch (e) {}
 applyDock()
 addEventListener('resize', applyDock)
-box.addEventListener('toggle', applyDock)
+box.addEventListener('toggle', function () {
+  chatButton.setAttribute('aria-expanded', String(box.open))
+  applyDock()
+})
+
+chatButton.addEventListener('click', function () {
+  box.open = !box.open
+})
+// the head goes with the chat, the keys go on at the button
+who.addEventListener('click', function () {
+  setTimeout(function () {
+    if (!box.open) chatButton.focus()
+  }, 0)
+})
 
 function swallow(e) {
   e.preventDefault()
@@ -1051,7 +1239,7 @@ function drag(handle, move) {
     function onMove(e) {
       var dx = e.clientX - x
       var dy = e.clientY - y
-      // a click on the button still opens and closes the chat
+      // a click on the head still closes the chat
       if (!started && Math.abs(dx) + Math.abs(dy) < 5) return
       started = true
       document.body.classList.add('dragging')
@@ -1079,7 +1267,7 @@ function drag(handle, move) {
 }
 
 drag(who, {
-  // a docked chat stays where it is, the button only opens and closes it;
+  // a docked chat stays where it is, its head only closes it;
   // on a phone the chat fills the screen
   off: function () {
     return docked() || document.body.classList.contains('phone')
@@ -1105,13 +1293,14 @@ drag(document.getElementById('grip'), {
       dock.width = dockWidth(start.dock - dx)
       return applyDock()
     }
-    // not past the edges of the screen, the min size comes from the CSS
+    // not past the edges of the screen and the bar, the min size comes from
+    // the CSS
     var rect = box.getBoundingClientRect()
     var chrome = rect.height - panel.offsetHeight
     var right = innerWidth - rect.right
     var bottom = innerHeight - rect.bottom
     panel.style.width = px(Math.min(start.width - dx, innerWidth - right - 2))
-    panel.style.height = px(Math.min(start.height - dy, innerHeight - bottom - chrome))
+    panel.style.height = px(Math.min(start.height - dy, innerHeight - bottom - chrome - topBar.offsetHeight))
   },
 })
 
@@ -1159,8 +1348,6 @@ function language() {
 // The 📱 of the bar (agent mode with --share possible, a tab on this machine
 // only): shares this server over liascript.github.io/share and shows the link
 // as QR code, the phone continues where this tab is. {share} of the server.
-var phone = document.getElementById('phone')
-var sharePanel = document.getElementById('share')
 var shareError = document.getElementById('share-error')
 var shareLink = ''
 
@@ -1172,8 +1359,8 @@ function showShare(s) {
   document.getElementById('share-qr').innerHTML = s.qr || ''
   document.getElementById('share-copy').hidden = document.getElementById('share-stop').hidden = !s.on
   if (s.on) shareError.hidden = true
-  if (s.show) sharePanel.hidden = false
-  else if (!s.on && shareError.hidden) sharePanel.hidden = true
+  if (s.show) openPopover(sharePanel)
+  else if (!s.on && shareError.hidden) closePopover(sharePanel)
 }
 
 function switchShare(on) {
@@ -1194,17 +1381,17 @@ function switchShare(on) {
     .catch(function (e) {
       shareError.textContent = t('Sharing did not start.') + (e.message ? ' ' + e.message : '')
       shareError.hidden = false
-      sharePanel.hidden = false
+      openPopover(sharePanel)
     })
 }
 
 phone.addEventListener('click', function () {
   if (phone.getAttribute('aria-pressed') != 'true') return switchShare(true)
-  sharePanel.hidden = !sharePanel.hidden
+  openPopover(sharePanel.hidden ? sharePanel : null)
 })
 document.getElementById('share-stop').addEventListener('click', function () {
   switchShare(false).then(function () {
-    sharePanel.hidden = true
+    closePopover(sharePanel)
   })
 })
 document.getElementById('share-copy').addEventListener('click', function (event) {
@@ -1688,8 +1875,9 @@ say.addEventListener('submit', function (e) {
 })
 
 // 📎 or a file dropped on the chat: the server keeps it in uploads/, the
-// message is a link to it, an image shows
-function upload(files) {
+// message is a link to it, an image shows. With done the link goes there
+// instead of into a message.
+function upload(files, done) {
   Array.prototype.forEach.call(files, function (file) {
     fetch(BASE + '/upload?name=' + encodeURIComponent(file.name), { method: 'POST', body: file })
       .then(function (r) {
@@ -1699,6 +1887,7 @@ function upload(files) {
         // LiaScript embeds ![image], !?[video] and ?[audio], the rest is a link
         var kind = { image: '!', video: '!?', audio: '?' }[file.type.split('/')[0]] || ''
         var text = kind + '[' + r.path.split('/').pop() + '](' + r.path + ')'
+        if (done) return done(text)
         var unsent = { session: chatId, text: text, t: new Date().toISOString() }
         deliver(add('me', text, null, null, unsent.t), unsent)
       })
@@ -1727,8 +1916,27 @@ function dropOn(target) {
     e.preventDefault()
     upload(e.dataTransfer.files)
   })
+  // Ctrl+V of a screenshot or a copied file: its link lands in the input, the
+  // user writes the question next to it and sends both.
+  // shortcut: a pasted file that is never sent stays in uploads/, upload on send if that bothers
+  target.addEventListener('paste', function (e) {
+    var data = e.clipboardData
+    if (!data || !data.files.length) return
+    // a copy from a spreadsheet or text program brings a picture of itself along: it stays text
+    if (data.types.indexOf('text/html') >= 0 && data.types.indexOf('text/plain') >= 0) return
+    e.preventDefault()
+    upload(data.files, function (text) {
+      say.text.setRangeText(text + ' ', say.text.selectionStart, say.text.selectionEnd, 'end')
+      say.text.focus()
+    })
+  })
 }
 dropOn(document.getElementById('chat'))
+// the enlarged picture of a message: a click anywhere closes it, Escape too
+var zoom = document.getElementById('zoom')
+zoom.addEventListener('click', function () {
+  zoom.close()
+})
 
 // Enter sends, Shift+Enter breaks the line
 // The input grows upwards: the pill on the top edge of the form, dragged or
@@ -2110,7 +2318,8 @@ function message(event) {
   if (typeof data.proxy == 'string') {
     // agent.js in the course frame reads it too
     document.documentElement.dataset.proxy = data.proxy
-    document.getElementById('browse').hidden = data.proxy == 'off'
+    browse.hidden = data.proxy == 'off'
+    if (browse.hidden) closePopover(address)
     return
   }
   if (typeof data.home == 'string') {
@@ -2138,11 +2347,14 @@ function message(event) {
   // another page by now, which only learns the code
   if (data.page) return course.contentWindow.postMessage({ page: data.page }, '*')
   // the player follows a goto to a course itself, the file listing and a
-  // web page cannot
+  // web page cannot. A PDF has keys of its own, the player would open it as a
+  // course.
   if (data.goto) {
     shell({ kind: 'goto' })
     var go = data.goto
     if (typeof go.url == 'string') course.src = webPage(go.url)
+    // the same PDF is not loaded again, only its #page changes
+    else if (go.pdf) course.src = BASE + '/home/' + go.pdf + (go.page ? '#page=' + go.page : '')
     else if (go.file && !isPlayer()) {
       course.src = 'index.html?' + location.origin + BASE + '/' + encodeURI(go.file) + (go.slide ? '#' + go.slide : '')
     }

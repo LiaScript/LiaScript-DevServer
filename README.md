@@ -323,7 +323,7 @@ other agents follow below.
 
    `init` needs no git. It writes into the folder:
 
-   - the [Teaching-Agent](https://github.com/LiaScript/teaching-agent), the
+   - [LiaAgent](https://github.com/LiaScript/LiaAgent), the
      instructions that turn your agent into a course author: `CLAUDE.md`,
      `AGENTS.md`, `.codex/AGENTS.md`, `.github/copilot-instructions.md`,
      `.cursor/rules/agent.md`, `.windsurfrules` and `specs/`,
@@ -333,12 +333,15 @@ other agents follow below.
      others),
    - `.mcp.json` with the server `liascript` (`lialms --mcp --live -i journal.md`),
    - `.claude/settings.json`, which lets Claude Code start that server without
-     asking.
+     asking,
+   - `.gitignore` lines for `node_modules/`, LiaAgent and the skills: `init`
+     brings them back, your course's repository does not need them. Lines that
+     are there stay, so does every file of your own.
 
    Files that are already there stay as they are. Later, `lialms update` fetches
-   the Teaching-Agent and the skills again and replaces their files. Your own
+   LiaAgent and the skills again and replaces their files. Your own
    files are never touched: a `CLAUDE.md` that does not start with
-   `# Teaching-Agent`, other skills and the other servers in `.mcp.json`.
+   `# LiaAgent` (or its former name, `# Teaching-Agent`), other skills and the other servers in `.mcp.json`.
 
 3. Start your agent in that folder, `claude` in the terminal or Claude Code in
    VS Code, and say hello. It opens the preview with the chat in your browser:
@@ -406,9 +409,9 @@ liascript-lms --help
 |_____|_|\__,_|____/ \___|_|  |_| .__/ \__|
                                 |_|
 
-init             put the teaching agent, the LiaScript skills and a
+init             put LiaAgent, the LiaScript skills and a
                  .mcp.json into this folder, keeps existing files
-update           fetch the teaching agent and the skills again,
+update           fetch LiaAgent and the skills again,
                  replaces their files, keeps .mcp.json
 
 -h  --help       show this help
@@ -455,6 +458,9 @@ update           fetch the teaching agent and the skills again,
                  the document only, no logins) or full (experimental:
                  everything, cookies, forms, single page apps; some
                  sites hang Firefox, the browser extension is safer)
+    --pdf        experimental: PDFs in the chat of --mcp open in a
+                 viewer that tells the agent page and selection,
+                 the agent can open them and turn their pages
 
 -r  --responsiveVoice  add optional responsiveVoice support,
                        or pass your own responsiveVoice key.
@@ -481,7 +487,7 @@ updated separately, we use two different version, one for the devServer and one
 for LiaScript.
 
 ```text
-DevServer: 1.5.1
+DevServer: 1.8.4
 LiaScript: 2.7.0
 ```
 
@@ -527,12 +533,35 @@ liascript-lms --input ../LiaBooks/docs/README.md
 
 ...
 📡 starting server
-   - local:           http://localhost:3000/liascript/index.html?http://localhost:3000/README.md
-   - on your network: http://192.168.2.114:3000/liascript/index.html?http://192.168.2.114:3000/README.md
+   - local:           http://localhost:3000/view?http://localhost:3000/README.md
+   - on your network: http://192.168.2.114:3000/view?http://192.168.2.114:3000/README.md
 ✨ hit Ctrl-c to close the server
 ```
 
 ![preview](pics/preview.gif)
+
+There is a bar above the course, it does not cover anything of it. With `--mcp`
+it also has the agent, web pages and the link for a phone, see
+[The chat](#the-chat):
+
+- It shows the way back to the start of the course (the house), the folders of
+  the current file as links to their files, and **Devices**, which folds out a
+  preview on phones, tablets, monitors and beamers.
+- It stays when you open a folder, an image or a PDF of the project. **Devices**
+  is only for courses.
+- Links of a course to other files of the project, such as a PDF or an image,
+  open below the bar, the back button leads back to the course. `Ctrl` + click
+  (`Cmd` + click) opens them in a new tab. Links to HTML pages and other
+  courses work as before, and so do links to websites: without `--mcp` in a new
+  tab, with `--mcp` see [Web pages](#web-pages).
+- `/liascript/index.html?http://localhost:3000/README.md` shows the same course
+  without the bar, for example to embed it.
+- `Ctrl+P` (`Cmd+P`) prints the course. The print command in the menu of the
+  browser prints only the visible part, use the address without the bar for it.
+- In Firefox without `--mcp`, the back button can leave the course after a
+  reload (`F5`) instead of going to the previous slide.
+- The former address of the device preview, `/device?…`, still works and opens
+  the course with the devices folded out.
 
 ### `--open`
 
@@ -585,8 +614,8 @@ liascript-lms -o -i ../LiaBooks
 
 ...
 📡 starting server
-   - local:           http://localhost:3000/liascript/index.html?http://localhost:3000/README.md
-   - on your network: http://192.168.2.114:3000/liascript/index.html?http://192.168.2.114:3000/README.md
+   - local:           http://localhost:3000/view?http://localhost:3000/README.md
+   - on your network: http://192.168.2.114:3000/view?http://192.168.2.114:3000/README.md
 ✨ hit Ctrl-c to close the server
 🚨 error => listen EADDRINUSE: address already in use :::3000
 ```
@@ -599,8 +628,8 @@ liascript-lms --port 3001 -o -i ../LiaBooks
 
 ...
 📡 starting server
-   - local:           http://localhost:3001/liascript/index.html?http://localhost:3001/README.md
-   - on your network: http://192.168.2.114:3001/liascript/index.html?http://192.168.2.114:3001/README.md
+   - local:           http://localhost:3001/view?http://localhost:3001/README.md
+   - on your network: http://192.168.2.114:3001/view?http://192.168.2.114:3001/README.md
 ✨ hit Ctrl-c to close the server
 ```
 
@@ -651,8 +680,8 @@ With `--mcp` the server listens on this computer only, whatever the name.
 ### `--share`
 
 Opens the preview on a phone or another computer, see [On a phone](#on-a-phone).
-Without `--mcp` the terminal prints the link; with `--mcp` the 📱 button of the
-chat switches it on and off. `--share-new` replaces the link, the old one stops
+Without `--mcp` the terminal prints the link; with `--mcp` **Phone** in the bar
+switches it on and off. `--share-new` replaces the link, the old one stops
 working. `--share-web` is only needed for web pages through the link, see
 [Web pages](#web-pages).
 
@@ -720,7 +749,7 @@ The agent gets these tools:
 | `read_section`   | one section of a Markdown file, by heading path, slide or line, by default the slide you look at               |
 | `write_section`  | replace or append one section; it refuses if you changed that section since the agent read it                  |
 | `run_in_page`    | run JavaScript in a web page shown in the chat, to read or mark it; only when you ask for it                   |
-| `share`          | the 📱 link for a phone, see [On a phone](#on-a-phone)                                                          |
+| `share`          | the link for a phone, see [On a phone](#on-a-phone)                                                             |
 | `git_login`      | log in to GitHub: the agent gives you a link to a local page where you paste a [token](https://github.com/settings/tokens/new?scopes=repo&description=LiaScript%20DevServer), the agent never sees it |
 | `git_status`, `git_clone`, `git_sync`, `git_tag` | git without an installed git: changes and last commits, clone, commit + pull + push, tag a version |
 | `git_publish`    | a new GitHub repository for the course, with description, topics and the LiaScript link as website            |
@@ -803,6 +832,15 @@ Claude Code is told about a click at once, in one of two ways:
   `curl -sN` on it in the background, and every click wakes it up. The agent is
   told to do so, there is nothing to set up. While it listens, forms in the
   chat do not keep it waiting; your answer arrives like a click.
+
+OpenCode has neither channels nor a Monitor tool, and it cuts every MCP call
+after 60 s. `lialms init` therefore also writes the plugin
+`.opencode/plugins/liascript.js`, which OpenCode loads at its start: after the
+first `get_state` it reads the event stream in place of the Monitor and sends
+each click as a message into the session as soon as the agent is idle, marked
+as data from the page. Forms return at once, and the agent does not have to
+loop `wait_for_event`. Its log is `~/.local/share/opencode/log/liascript.log`.
+`lialms update` replaces the plugin, unless you changed its first line.
 
 For Codex, call `wait_for_event` with `{ "timeout_s": 0 }` between work steps:
 it returns the next queued event immediately, or `{ "timeout": true }`.
@@ -897,8 +935,10 @@ is too short to count.
 
 #### The chat
 
-In this mode a course opens inside a page with a chat on top of it. The course
-lives in a frame of its own, so the chat stays when the course reloads. What
+In this mode a course opens inside a page with a chat. The course lives in a
+frame of its own, so the chat stays when the course reloads. The bar above both
+is there in every view, also with a listing, an image or a PDF, and whether the
+chat is open or not. What
 you type goes to the agent, and its answers are LiaScript, rendered by
 [@liascript/chat](https://www.npmjs.com/package/@liascript/chat) like a course:
 formulas, quizzes, surveys and tasks, executable code, ASCII art, and templates
@@ -910,33 +950,35 @@ it can help when you are stuck. The chat speaks the language of the course
 
 | #  | Control                    | What it does |
 | -- | -------------------------- | ------------ |
-| 1  | **Agent button**           | Robot and name of the agent you talk to; the green dot marks it. A click closes the chat to this button and opens it again. While the chat floats, drag it here to move it. |
+| 1  | **Agent button**           | Robot and name of the agent you talk to; the green dot marks it. A click opens and closes the chat. The head of the open chat shows the same agent: a click closes the chat, and while it floats, drag it there to move it. |
 | 2  | **Chat menu**              | Every saved conversation, titled with your first message, and `+ New chat`. Pick one to continue it: the agent is told and reads it first. |
 | 3  | **Agents**                 | One robot per agent, shown when the agent works with two or more (e.g. a tutor and an author). A click switches whom you talk to. |
 | 4  | **New chat**               | Starts a new conversation, the same as `+ New chat` in the menu. An empty chat is not saved. |
 | 5  | **Read everything aloud**  | When switched on, every new message and the agent's progress lines are read aloud as they arrive. Remembered in this browser. Without speech voices a muted speaker shows here instead, see below. |
-| 6  | **Web page** 🌐            | Opens an address field: type an address and the page opens in place of the course, the chat stays. See [Web pages](#web-pages). |
-| 7  | **Files** 📁               | The file listing of the folder of the course in the frame. Its links open other courses and files of the project. |
-| 8  | **Back to the course** ⌂   | Shows only while the frame shows something else than the course the server started with; leads back to it. |
-| 9  | **Phone** 📱               | Shows a QR code and a link that opens this course and chat on a phone, see [On a phone](#on-a-phone). Highlighted while sharing. |
+| 6  | **Web page**               | Folds out an address field: type an address and the page opens in place of the course, the chat stays. See [Web pages](#web-pages). |
+| 7  | **Path**                   | Where the course or file is. Every folder is a link to its files, which open below the bar, as courses do. Of a web page it shows the host. |
+| 8  | **Back to the course**     | The house leads back to the course the server started with. It is off while that course is open. |
+| 9  | **Phone**                  | Folds out a QR code and a link that opens this course and chat on a phone, see [On a phone](#on-a-phone). Highlighted while sharing. |
 | 10 | **Dock / float**           | Docked, the chat is a column at the right edge and the course ends left of it; floating, it hovers over the course. Only on windows of 768 px and wider. Remembered. |
 | 11 | **Messages**               | The conversation. Each message of the agent has a read-aloud button ▷ and a footer with the agent's robot, name and time. A link to `#3` moves the course to slide 3. |
 | 12 | **Stage**                  | The robot of the current agent. Its bottom row runs while the agent works, it pulses while a question waits for you, and it moves its mouth while a message is read aloud. |
 | 13 | **Progress line**          | What the agent is doing, e.g. `Reading the course …`. After 20 s it counts the seconds. |
 | 14 | **Input height**           | Drag the small bar to make the input taller (up to 60 % of the chat), or use the arrow keys on it; a double click resets it. Remembered. |
-| 15 | **Attach** 📎              | Sends files to the agent (up to 25 MB each). They land in `uploads/` of the project and appear in the chat as image, video, audio or link. Dropping a file on the chat does the same. |
+| 15 | **Attach** 📎              | Sends files to the agent (up to 25 MB each). They land in `uploads/` of the project and appear in the chat as image, video, audio or link. Dropping a file on the chat does the same. Ctrl+V puts a screenshot or copied file into the input as a link, sent together with what you write. |
 | 16 | **Input**                  | Your message. `Enter` sends, `Shift`+`Enter` starts a new line. |
 | 17 | **Send**                   | Sends the message. A message that does not reach the server, e.g. while it restarts, is kept and gets a `Send again` button. |
+| 18 | **Devices**                | Folds out a preview of the course on phones, tablets, monitors and beamers. Only for courses. |
 
-The chat floating over the course (10), and closed to its button (1):
+The chat floating over the course (10), and closed, with the agent (1) still in
+the bar:
 
 ![The chat floating over the course](https://raw.githubusercontent.com/LiaScript/LiaScript-DevServer/lms/pics/chat/floating.png)
 
-![The chat closed to its button](https://raw.githubusercontent.com/LiaScript/LiaScript-DevServer/lms/pics/chat/closed.png)
+![The chat closed, the agent in the bar](https://raw.githubusercontent.com/LiaScript/LiaScript-DevServer/lms/pics/chat/closed.png)
 
 Floating, the grip in the top left corner resizes the chat; docked, the left
 edge of the column moves the border between course and chat. Place, size and
-mode are remembered in this browser.
+mode are remembered in this browser. The chat never covers the bar.
 
 ##### Questions of the agent
 
@@ -980,14 +1022,14 @@ explains why and what helps, see [Reading aloud](#reading-aloud):
 
 ##### Files, other courses and web pages
 
-The address field of 🌐 (6):
+The address field of **Web page** (6). `Escape` closes it:
 
 ![The address field for a web page](https://raw.githubusercontent.com/LiaScript/LiaScript-DevServer/lms/pics/chat/address.png)
 
-While another file is open, ⌂ (8) leads back to the course and 📁 (7) to the
-folder:
+While another file is open, the house (8) leads back to the course and the path
+(7) to its folders:
 
-![Another course in the frame: home and files](https://raw.githubusercontent.com/LiaScript/LiaScript-DevServer/lms/pics/chat/home.png)
+![Another course in the frame: the house and the path](https://raw.githubusercontent.com/LiaScript/LiaScript-DevServer/lms/pics/chat/home.png)
 
 ![The file listing in the frame](https://raw.githubusercontent.com/LiaScript/LiaScript-DevServer/lms/pics/chat/listing.png)
 
@@ -1002,7 +1044,7 @@ continue your conversations, or add it to `.gitignore` to keep them to yourself.
 
 #### On a phone
 
-The 📱 button in the bar of the chat opens the same course and chat on a phone
+**Phone** in the bar opens the same course and chat on a phone
 or on another computer: it shows a QR code and a link to
 [liascript.github.io/share](https://liascript.github.io/share/), which reaches
 this server over an encrypted WebRTC connection. You navigate there as here, and
@@ -1017,7 +1059,10 @@ and can write to the agent. Web pages of `--proxy full` do not pass.
 `Copy link` copies the link, `Stop sharing` ends it: the link stops working
 until you switch it on again, then it is the same link.
 
-On a screen narrower than 768 px course and chat take turns. The bar at the
+On a screen narrower than 768 px course and chat take turns. The bar at the top
+keeps the house, the name of the file as a link to its folder, web page and
+phone. The house, that link and a web page you open lead to the course. There
+is no device preview there. The bar at the
 bottom switches: `Course` with the number of the slide, `Chat` with the number
 of messages you have not seen yet. While the course shows, the newest message
 of the agent (or its progress line) peeks above the bar; a tap opens the chat.
@@ -1033,15 +1078,22 @@ with `To the course`. A question of the agent opens the chat by itself, a
 #### Web pages
 
 The chat can show any web page in place of the course, so you can read it
-together with the agent: open it with 🌐, ask the agent, or click a link to
+together with the agent: open it with **Web page** in the bar, ask the agent, or click a link to
 another site in a course. `--proxy` decides how:
 
 - `read` (default): the devServer fetches the page for the frame, without your
   cookies or logins. Styles, images and scripts load from the site itself.
   Single page apps may break.
-- `off`: no web pages; 🌐 is hidden and links to other sites open in a new tab.
+- `off`: no web pages; **Web page** is hidden and links to other sites open in a new tab.
 - `full` (experimental): everything goes through the devServer, with cookies,
   forms and single page apps, in memory only. Some sites hang Firefox.
+
+A link to a course on the LiaScript website
+(`https://liascript.github.io/course/?<address of its Markdown>`) opens in the
+player of the devServer instead, so the agent sees its slides and quizzes like
+those of your own course. Its scripts then run with the rights of your own
+courses: they can read the files of the project and write in the chat. Open
+only courses you trust.
 
 For pages with your own logins (a forum, an LMS, social media) the browser
 extension in the folder

@@ -177,6 +177,9 @@
 .lia-chat-frame.lia-variant-dark body {
   color-scheme: dark;
 }
+.lia-chat-frame .lia-figure__media img {
+  cursor: zoom-in;
+}
 .lia-chat-frame .lia-chat__msg {
   background: rgba(var(--color-background), 0.78);
   border: 1px solid rgba(var(--color-text), 0.1);

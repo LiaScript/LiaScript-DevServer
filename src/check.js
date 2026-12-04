@@ -7,7 +7,7 @@ const fs = require('fs')
 const http = require('http')
 const os = require('os')
 const path = require('path')
-const { spawn } = require('child_process')
+const { execFileSync, spawn } = require('child_process')
 const vm = require('vm')
 
 const PORT = 3999
@@ -134,7 +134,100 @@ function die(error) {
   process.exit(1)
 }
 
+// both builds know the version, and the bundle takes nothing else of
+// package.json, above all not the contact for bugs
+function checkVersion() {
+  const { version, bugs } = require('../package.json')
+  assert.ok(!fs.readFileSync(ARGS[0], 'utf8').includes(bugs.email), 'package.json is in the bundle')
+  const run = (...args) => execFileSync(process.execPath, args, { encoding: 'utf8' })
+  const [server, liascript] = version.split('--')
+  assert.strictEqual(run(ARGS[0], '--version'), `DevServer: ${server}\nLiaScript: ${liascript}\n`)
+  const lib = JSON.stringify(path.join(ROOT, 'dist/lib'))
+  assert.strictEqual(run('-e', `console.log(require(${lib}).version); process.exit()`), version + '\n')
+}
+
+// update replaces the files LiaAgent generated, also those from when the project
+// was called Teaching-Agent, and keeps the user's own. Only the clone is replaced
+async function checkUpdate() {
+  const { transpileModule, ModuleKind } = require('typescript')
+  const source = fs.readFileSync(path.join(__dirname, 'init.ts'), 'utf8')
+  const { outputText } = transpileModule(source, { compilerOptions: { module: ModuleKind.CommonJS, target: 'es2020' } })
+  const urls = []
+  const clone = async ({ dir, url }) => {
+    urls.push(url)
+    fs.mkdirSync(path.join(dir, url.endsWith('/skills') ? 'skills/liascript-syntax' : 'specs'), { recursive: true })
+    if (url.endsWith('/skills')) fs.writeFileSync(path.join(dir, 'skills/liascript-syntax/SKILL.md'), '---\n')
+    for (const f of ['CLAUDE.md', 'AGENTS.md', '.windsurfrules']) fs.writeFileSync(path.join(dir, f), '# LiaAgent\n\nnew\n')
+  }
+  const built = {}
+  new Function('require', 'exports', '__dirname', outputText)((id) => (id === 'isomorphic-git' ? { clone } : require(id)), built, __dirname)
+  const plugin = path.join(__dirname, 'opencode-plugin.js')
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'liascript-update-'))
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8')
+  const log = console.log
+  try {
+    fs.writeFileSync(path.join(root, 'CLAUDE.md'), '# LiaAgent\n\nold\n')
+    fs.writeFileSync(path.join(root, 'AGENTS.md'), '# Teaching-Agent\n\nold\n')
+    fs.writeFileSync(path.join(root, '.windsurfrules'), '# My project\n')
+    fs.writeFileSync(path.join(root, '.gitignore'), 'dist')
+    console.log = () => {}
+    await built.init(false, root, plugin)
+    assert.strictEqual(read('CLAUDE.md'), '# LiaAgent\n\nold\n', 'init keeps what is there')
+    assert.strictEqual(read('.opencode/plugins/liascript.js'), fs.readFileSync(plugin, 'utf8'), 'init writes the OpenCode plugin')
+    assert.deepStrictEqual(
+      JSON.parse(read('opencode.json')).mcp.liascript.command,
+      ['lialms', '--mcp', '--live', '-i', 'journal.md'],
+      'init writes opencode.json in the format of opencode 1.x and 2.x'
+    )
+    fs.writeFileSync(path.join(root, 'opencode.json'), '{"model":"x","mcp":{"servers":{"liascript":{"type":"local","command":["mine"]}}}}')
+    fs.appendFileSync(path.join(root, '.opencode/plugins/liascript.js'), '// old\n')
+    fs.writeFileSync(path.join(root, '.opencode/plugins/mine.js'), 'export const Mine = async () => ({})\n')
+    await built.init(true, root, plugin)
+    console.log = log
+    assert.strictEqual(read('CLAUDE.md'), '# LiaAgent\n\nnew\n', 'update replaces a file of LiaAgent')
+    assert.strictEqual(read('AGENTS.md'), '# LiaAgent\n\nnew\n', 'and one with the former name')
+    assert.strictEqual(read('.windsurfrules'), '# My project\n', "the user's own file stays")
+    assert.strictEqual(JSON.parse(read('opencode.json')).mcp.servers.liascript.command[0], 'mine', 'and so does their opencode server entry')
+    assert.strictEqual(read('.opencode/plugins/liascript.js'), fs.readFileSync(plugin, 'utf8'), 'update replaces the OpenCode plugin')
+    assert.ok(fs.existsSync(path.join(root, '.opencode/plugins/mine.js')), 'and leaves plugins of the user alone')
+    assert.strictEqual(urls[0], 'https://github.com/LiaScript/LiaAgent')
+    assert.strictEqual(
+      read('.gitignore'),
+      'dist\n\n# lialms init\nnode_modules/\n/CLAUDE.md\n/AGENTS.md\n/specs/\n' +
+        '/.claude/skills/liascript-syntax/\n/.agents/skills/liascript-syntax/\n/.opencode/plugins/liascript.js\n',
+      'init adds LiaAgent, the skills and node_modules to .gitignore once, never a file of the user'
+    )
+  } finally {
+    console.log = log
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+}
+
+// the browser extension knows the shell under both of its addresses
+function checkExtension() {
+  const read = (file) => fs.readFileSync(path.join(ROOT, 'extension', file), 'utf8')
+  const listen = { addListener() {} }
+  const background = vm.createContext({ URL, chrome: { runtime: { onMessage: listen }, tabs: { onUpdated: listen, onRemoved: listen }, declarativeNetRequest: {} } })
+  vm.runInContext(read('background.js'), background)
+  for (const [page, known] of [['chat.html', true], ['chat-devices.html', true], ['index.html', false]]) {
+    const at = 'http://localhost:3000'
+    assert.strictEqual(background.shell(at + '/liascript/' + page), known ? at : '', page)
+    const dataset = {}
+    vm.runInNewContext(read('shell.js'), {
+      location: { pathname: '/liascript/' + page },
+      document: { documentElement: { dataset } },
+      chrome: { runtime: { sendMessage() {} } },
+    })
+    assert.strictEqual(dataset.liaExtension, known ? 'pending' : undefined, page)
+  }
+}
+
 async function main() {
+  checkVersion()
+  await checkUpdate()
+  checkExtension()
+
   // --- handshake
   let msg = await rpc('initialize', { protocolVersion: '2026-07-28', capabilities: {} })
   assert.notStrictEqual(msg.result.protocolVersion, '2026-07-28', 'never negotiate 2026-07-28')
@@ -385,6 +478,11 @@ async function main() {
   const SHARE = { 'X-Lia-Origin': 'https://liascript.github.io/share' }
   assert.strictEqual((await request('GET', '/', SHARE)).headers.location, 'https://liascript.github.io/share/liascript/chat.html?https://liascript.github.io/share/README.md', '/ through --share')
   assert.strictEqual((await request('GET', '/', { 'X-Lia-Origin': 'javascript:alert(1)' })).headers.location, start.headers.location, 'a bad X-Lia-Origin is ignored')
+  // the addresses of the bar lead to the chat shell
+  assert.strictEqual((await request('GET', '/start', {})).headers.location, start.headers.location, '/start is the course')
+  const courseQuery = '?http://localhost:3999/README.md'
+  assert.strictEqual((await request('GET', '/view' + courseQuery, {})).headers.location, 'http://localhost:3999/liascript/chat.html' + courseQuery, '/view is the chat shell')
+  assert.strictEqual((await request('GET', '/home', { 'Sec-Fetch-Dest': 'document' })).headers.location, 'http://localhost:3999/liascript/chat.html?/home', 'a folder in a tab')
   assert.strictEqual((await request('GET', '/web?url=https://example.org/', SHARE)).status, 404, 'no web pages through --share without a page for them')
   assert.strictEqual(
     (await request('GET', '/home/README.md', { ...SHARE, 'Sec-Fetch-Dest': 'iframe' })).headers.location,
@@ -831,6 +929,15 @@ async function main() {
   await sleep(200)
   assert.strictEqual(answered, false, 'a cancelled request gets no answer')
   pending.delete(cancelledId)
+  assert.strictEqual(notifications.pop().params.meta.type, 'answer')
+
+  // after 25 s the call returns pending, before a client timeout; the click comes as an event
+  const late = new Promise((resolve) => pending.set(9001, resolve))
+  write(JSON.stringify({ jsonrpc: '2.0', id: 9001, method: 'tools/call', params: { name: 'chat', arguments: { markdown: 'slow', inputs } } }))
+  const lateText = (await late).result.content[0].text
+  assert.strictEqual(JSON.parse(lateText).pending, true, 'pending: ' + lateText)
+  await post({ type: 'answer', params: { ask: askId(), level: 'hard' } })
+  await sleep(200)
   assert.strictEqual(notifications.pop().params.meta.type, 'answer')
 
   // --- agents: who the user talks to, on the chat button and under each message
@@ -1689,6 +1796,7 @@ async function main() {
   await checkShare()
   await checkShareSwitch()
   await checkReload()
+  await checkFiles()
 
   fs.rmSync(PROJECT, { recursive: true, force: true })
   console.log('ok')
@@ -1998,6 +2106,48 @@ async function checkReload() {
     stream?.destroy()
     p.kill()
   }
+}
+
+// files, the start course and the devices in the chat shell: a tab gets the
+// shell, its frame the file or the bare course
+async function checkFiles() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'liascript-files-'))
+  fs.writeFileSync(path.join(dir, 'README.md'), '# Files\n')
+  fs.writeFileSync(path.join(dir, 'notes.txt'), 'notes')
+  const DOC = { 'Sec-Fetch-Dest': 'document' }
+  const FRAME = { 'Sec-Fetch-Dest': 'iframe' }
+
+  async function withServer(port, input, check) {
+    const p = spawn(process.execPath, [ARGS[0], '--mcp', '-p', port, '-i', input], { cwd: dir, stdio: ['pipe', 'pipe', 'ignore'] })
+    try {
+      for (let i = 0; i < 50 && !(await request('GET', '/', {}, undefined, port).catch(() => null)); i++) await sleep(100)
+      await check((url, headers) => request('GET', url, headers, undefined, port), 'http://localhost:' + port)
+    } finally {
+      p.kill()
+    }
+  }
+
+  await withServer(4770, path.join(dir, 'README.md'), async (get, at) => {
+    const q = `?${at}/README.md`
+    assert.strictEqual((await get('/home/notes.txt', DOC)).headers.location, at + '/liascript/chat.html?/home/notes.txt', 'a file in a tab')
+    const file = await get('/home/notes.txt', FRAME)
+    assert.deepStrictEqual([file.status, file.data], [200, 'notes'], 'a file in the frame')
+    assert.strictEqual((await get('/home/README.md', DOC)).headers.location, at + '/liascript/chat.html' + q, 'a course has its own address')
+    const start = await get('/start', FRAME)
+    assert.strictEqual(start.headers.location, at + '/liascript/index.html' + q, '/start in the frame is the bare course')
+    assert.match(start.headers.vary || '', /Sec-Fetch-Dest/)
+    assert.strictEqual((await get('/start', DOC)).headers.location, at + '/liascript/chat.html' + q, '/start in a tab is the shell')
+    assert.strictEqual((await get('/view-devices' + q, {})).headers.location, at + '/liascript/chat-devices.html' + q, 'the devices')
+    const shell = (await get('/liascript/chat.html', {})).data
+    assert.strictEqual((await get('/liascript/chat-devices.html', {})).data, shell, 'the same shell')
+    for (const f of ['bar.js', 'device.js']) assert.strictEqual((await get('/liascript/' + f, {})).status, 200, f)
+  })
+  await withServer(4780, dir, async (get, at) => {
+    assert.strictEqual((await get('/start', FRAME)).headers.location, at + '/home', 'no first course: the listing in the frame')
+    assert.strictEqual((await get('/start', DOC)).headers.location, at + '/liascript/chat.html?/home', 'and the shell in a tab')
+  })
+  fs.rmSync(dir, { recursive: true, force: true })
+  console.log('files: ok')
 }
 
 main().catch(die)

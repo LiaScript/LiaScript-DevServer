@@ -4,12 +4,14 @@
   "description": "LiaScript DevServer with the chat, the agents and a class of users (LMS)",
   "main": "dist/index.js",
   "scripts": {
-    "build": "npx parcel build src/index.ts --target main && npx parcel build --target teachers && npm run shebang && npm run lib && cp src/codex-bridge.js dist/codex-bridge.js",
+    "build": "npm run pdfjs && npx parcel build src/index.ts --target main && npx parcel build --target teachers && npm run shebang && npm run lib && cp src/codex-bridge.js dist/codex-bridge.js && cp src/opencode-plugin.js dist/opencode-plugin.js",
     "lib": "tsc --module commonjs -d --types node src/lib.ts --outDir dist",
+    "pdfjs": "rm -rf views/pdfjs && mkdir views/pdfjs && cd node_modules/pdfjs-dist && cp -r LICENSE cmaps standard_fonts wasm iccs legacy/build/pdf.min.mjs legacy/build/pdf.worker.min.mjs legacy/web/pdf_viewer.mjs legacy/web/pdf_viewer.css legacy/web/images ../../views/pdfjs/",
     "codex": "node dist/codex-bridge.js",
     "test:mcp": "node src/check.js",
     "test:codex": "node src/check-codex.js",
-    "shebang": "head -c2 dist/index.js | grep -q '#!' || sed -i '1i #!/usr/bin/env node\\n' dist/index.js && chmod +x dist/index.js",
+    "test:opencode": "node --test src/check-opencode.js",
+    "shebang": "chmod +x dist/index.js",
     "release": "npm run release_win && npm run release_linux && npm run release_macos",
     "release_win": "pkg . -t node22-win --output release/windows/liascript-lms -C GZip --no-bytecode --public-packages \"*\" --public",
     "release_linux": "pkg . -t node22-linux --output release/linux/liascript-lms-linux -C GZip",
@@ -69,6 +71,7 @@
     "@types/express": "^4.17.25",
     "@types/node": "^25.2.3",
     "parcel": "^2.16.4",
+    "pdfjs-dist": "^6.5.438",
     "typescript": "^5.9.3"
   },
   "engines": {
@@ -94,7 +97,8 @@
       "node_modules/@liascript/editor/dist/**/*",
       "node_modules/@liascript/chat/dist/**/*",
       "node_modules/testcafe-hammerhead/lib/client/**/*",
-      "views/**/*"
+      "views/**/*",
+      "dist/opencode-plugin.js"
     ]
   },
   "allowScripts": {
@@ -107,5 +111,10 @@
   "bundleDependencies": [
     "@liascript/editor",
     "@liascript/chat"
-  ]
+  ],
+  "overrides": {
+    "reload": {
+      "ws": "^8.23.1"
+    }
+  }
 }

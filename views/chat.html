@@ -32,6 +32,15 @@
         --line: rgb(0 0 0 / 0.09);
         --soft: rgb(0 0 0 / 0.05);
         --live: #3fb950;
+        /* the bar: LiaScript Design System, whatever the color of the course */
+        --bar-bg: #ffffff;
+        --bar-surface: #f4f7f7;
+        --bar-line: #dfe6e6;
+        --bar-ink: #121a1b;
+        --bar-muted: #4a5658;
+        --bar-brand: #0b7a80;
+        --bar-on: #ffffff;
+        --bar-tint: #e5f5f6;
       }
       .lia-variant-dark {
         --surface: 28, 32, 34;
@@ -40,6 +49,14 @@
         --line: rgb(255 255 255 / 0.1);
         --soft: rgb(255 255 255 / 0.07);
         --accent: var(--hl-light);
+        --bar-bg: #121a1b;
+        --bar-surface: #1a2324;
+        --bar-line: #2c3839;
+        --bar-ink: #e8eeee;
+        --bar-muted: #a3b0b1;
+        --bar-brand: #4fd0d6;
+        --bar-on: #121a1b;
+        --bar-tint: #143033;
       }
       html,
       body {
@@ -50,16 +67,236 @@
         /* LiaScript's mode, not the system's: chat.js sets the class */
         color-scheme: light;
         font: 15px/1.45 lia-sans, system-ui, sans-serif;
+        /* the height of the bar, chat.js keeps it */
+        --top: 36px;
       }
       .lia-variant-dark body {
         color-scheme: dark;
       }
-      #course {
+      /* The bar, as in view.html: 36 px with the names of the tools, the
+         devices take a second line. Below WIDE 32 px with icons only. --line
+         is without the border. */
+      #top {
+        --line: 35px;
         position: fixed;
-        inset: 0;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 2;
+        box-sizing: border-box;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        column-gap: 4px;
+        padding: 0 4px;
+        background: var(--bar-surface);
+        border-bottom: 1px solid var(--bar-line);
+        color: var(--bar-ink);
+        font-size: 14px;
+        line-height: 22px;
+      }
+      #top [hidden] {
+        display: none !important;
+      }
+      #top svg {
+        flex: none;
+        width: 18px;
+        height: 18px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      #top :focus-visible {
+        outline: 2px solid var(--bar-brand);
+        outline-offset: -2px;
+      }
+      #top > button {
+        flex: none;
+        box-sizing: border-box;
+        min-width: 36px;
+        height: var(--line);
+        padding: 0 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border: 0;
+        border-radius: 8px;
+        background: none;
+        color: var(--bar-ink);
+        white-space: nowrap;
+      }
+      #top > button:hover {
+        background: var(--bar-line);
+      }
+      #top > button[aria-expanded='true'],
+      #top > button[aria-pressed='true'] {
+        color: var(--bar-brand);
+      }
+      #top > button:disabled {
+        opacity: 0.4;
+        background: none;
+        cursor: default;
+      }
+      /* the agent: closed, the chat is only this button */
+      #top > #chat-button {
+        max-width: 14rem;
+        height: 28px;
+        margin: 0 4px;
+        padding: 0 12px 0 6px;
+        border: 1px solid var(--bar-line);
+        background: var(--bar-bg);
+        color: var(--bar-ink);
+        font-weight: 600;
+      }
+      #top > #chat-button[aria-expanded='true'] {
+        background: var(--bar-tint);
+      }
+      #chat-button .label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      /* the folders give way first, the name of the file stays visible */
+      #path {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+      }
+      #path a {
+        color: var(--bar-brand);
+      }
+      #path a,
+      #path .file {
+        box-sizing: border-box;
+        min-width: 44px;
+        line-height: var(--line);
+        padding: 0 4px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #path .root {
+        flex: none;
+      }
+      #path .folders {
+        flex: 0 1000 auto;
+        min-width: 0;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+      }
+      #path .folder {
+        display: none;
+      }
+      #path .sep {
+        flex: none;
+        color: var(--bar-muted);
+      }
+      #row {
+        flex: 1 0 100%;
+        box-sizing: border-box;
+        height: 36px;
+        margin: 0 -4px;
+        padding: 0 8px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        border-top: 1px solid var(--bar-line);
+        white-space: nowrap;
+      }
+      #row select,
+      #row button {
+        flex: none;
+        box-sizing: border-box;
+        min-width: 44px;
+        height: 28px;
+        padding: 0 8px;
+        border: 1px solid var(--bar-line);
+        border-radius: 8px;
+        background: var(--bar-bg);
+        color: var(--bar-ink);
+        font: inherit;
+        cursor: pointer;
+      }
+      #row :disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      #row button[aria-pressed='true'] {
+        background: var(--bar-brand);
+        border-color: var(--bar-brand);
+        color: var(--bar-on);
+      }
+      #row #device {
+        width: 200px;
+      }
+      #size {
+        flex: none;
+        color: var(--bar-muted);
+      }
+      @media (max-width: 767px) {
+        body {
+          --top: 32px;
+        }
+        #top {
+          --line: 31px;
+          flex-wrap: nowrap;
+        }
+        #top > button {
+          min-width: 44px;
+        }
+        #top > button span,
+        #top > #devices,
+        #row,
+        #top #chat-button,
+        #path .root,
+        #path .folders,
+        #path .sep,
+        #path .file {
+          display: none;
+        }
+        #path .folder {
+          display: block;
+        }
+      }
+      /* the course, or a device in it (device.js) */
+      #view {
+        position: fixed;
+        top: var(--top);
+        left: 0;
+        width: 100%;
+        height: calc(100% - var(--top));
+        box-sizing: border-box;
+        display: flex;
+        overflow: hidden;
+      }
+      #view.scroll {
+        overflow: auto;
+        padding: 16px;
+      }
+      /* margin: auto centers without clipping the left edge of a device that is
+         larger than the view. clip: a hidden box still scrolls when LiaScript's
+         scrollIntoView reaches out of the frame. */
+      #holder {
+        margin: auto;
+        flex: none;
+        overflow: clip;
+      }
+      #holder.device {
+        border-radius: 4px;
+        box-shadow:
+          0 0 0 6px #222,
+          0 8px 30px rgb(0 0 0 / 0.4);
+      }
+      #course {
+        display: block;
         width: 100%;
         height: 100%;
         border: 0;
+        transform-origin: 0 0;
       }
       /* floating it is glass over the course */
       #chat {
@@ -85,7 +322,10 @@
           0 18px 48px -12px rgba(var(--hl), 0.4),
           0 4px 14px rgb(0 0 0 / 0.3);
       }
-      /* the button moves the chat: dragged it does not toggle */
+      #chat:not([open]) {
+        display: none;
+      }
+      /* the head moves the chat: dragged it does not close it */
       #chat > summary {
         padding: 0.5rem 0.8rem;
         font-weight: 600;
@@ -132,11 +372,11 @@
          grip becomes the border between them. chat.js sets --dock, the width
          of the column, and --head, the height of the button. Nothing lies
          behind it, so no glass. */
-      body.docked #course {
+      body.docked #view {
         width: calc(100% - var(--dock));
       }
       body.docked #chat {
-        top: 0;
+        top: var(--top);
         right: 0 !important;
         bottom: 0 !important;
         width: var(--dock);
@@ -154,7 +394,7 @@
       }
       body.docked #panel {
         width: auto !important;
-        height: calc(100vh - var(--head, 2.5rem)) !important;
+        height: calc(100vh - var(--top) - var(--head, 2.5rem)) !important;
         box-sizing: border-box;
         min-width: 0;
         max-width: none;
@@ -185,12 +425,12 @@
         display: flex;
         flex-direction: column;
         width: min(26rem, calc(100vw - 2rem - 2px));
-        height: min(34rem, calc(100vh - 5rem));
+        height: min(34rem, calc(100vh - 5rem - var(--top)));
         min-width: 16rem;
         min-height: 14rem;
         /* a size from a bigger window must not push the chat off screen */
         max-width: calc(100vw - 2px);
-        max-height: calc(100vh - 3rem);
+        max-height: calc(100vh - 3rem - var(--top));
         border-top: 1px solid var(--line);
       }
       /* which chat, and which agent of a workflow */
@@ -314,31 +554,45 @@
       #autoread-box:has(:focus-visible) {
         outline: 2px solid var(--accent);
       }
-      #address:not([hidden]) {
+      /* below the bar at the right, a docked chat lies behind them. Above the
+         card and the switch of a phone. */
+      #address:not([hidden]),
+      #share:not([hidden]) {
         display: flex;
-        padding: 0.4rem 0.75rem;
-        border-bottom: 1px solid var(--line);
+        position: fixed;
+        top: var(--top);
+        right: 0;
+        z-index: 4;
+        box-sizing: border-box;
+        width: 26rem;
+        max-width: 100%;
+        max-height: calc(100dvh - var(--top));
+        overflow: auto;
+        padding: 0.75rem;
+        border: 1px solid var(--bar-line);
+        border-top: 0;
+        border-bottom-left-radius: 14px;
+        background: var(--bar-bg);
+        color: var(--bar-ink);
+        box-shadow: 0 10px 30px -8px rgb(0 0 0 / 0.35);
       }
       #address input {
         flex: 1;
+        min-width: 0;
         font: inherit;
+        /* iOS zooms into a field with a smaller font */
+        font-size: 16px;
         padding: 0.3rem 0.6rem;
-        border: 1px solid var(--line);
+        border: 1px solid var(--bar-line);
         border-radius: 8px;
-        background: rgba(var(--surface), 0.85);
+        background: var(--bar-bg);
         color: inherit;
       }
-      #phone[aria-pressed='true'] {
-        color: var(--accent);
-      }
-      /* the 📱 of the bar: link and QR code for a phone (--share) */
+      /* link and QR code for a phone (--share) */
       #share:not([hidden]) {
-        display: flex;
         gap: 0.75rem;
         align-items: flex-start;
-        padding: 0.5rem 0.75rem;
-        font-size: 0.85em;
-        border-bottom: 1px solid var(--line);
+        font-size: 0.9em;
       }
       #share-qr {
         flex: none;
@@ -359,6 +613,9 @@
       #share-error {
         color: #c62828;
       }
+      .lia-variant-dark #share-error {
+        color: #ff8a80;
+      }
       .share-actions {
         display: flex;
         flex-wrap: wrap;
@@ -367,7 +624,7 @@
       .share-actions button {
         font: inherit;
         padding: 0.2rem 0.6rem;
-        border: 1px solid var(--line);
+        border: 1px solid var(--bar-line);
         border-radius: 8px;
         background: none;
         color: inherit;
@@ -375,11 +632,11 @@
       }
       .share-actions button:hover,
       .share-actions button:focus-visible {
-        background: var(--soft);
-        color: var(--accent);
+        background: var(--bar-surface);
+        color: var(--bar-brand);
       }
       .share-note {
-        color: var(--muted);
+        color: var(--bar-muted);
       }
       #mute-info {
         margin: 0;
@@ -546,6 +803,22 @@
       #say textarea:focus {
         border-color: rgba(var(--hl), 0.6);
         box-shadow: 0 0 0 4px rgba(var(--hl), 0.15);
+      }
+      #zoom {
+        max-width: 96vw;
+        max-height: 96vh;
+        padding: 0;
+        border: 0;
+        background: none;
+        cursor: zoom-out;
+      }
+      #zoom::backdrop {
+        background: rgb(0 0 0 / 0.75);
+      }
+      #zoom img {
+        display: block;
+        max-width: 96vw;
+        max-height: 96vh;
       }
       #attach {
         display: grid;
@@ -732,14 +1005,14 @@
       body.phone {
         --switch-h: calc(68px + env(safe-area-inset-bottom));
       }
-      body.phone #course {
-        height: calc(100dvh - var(--switch-h));
+      body.phone #view {
+        height: calc(100dvh - var(--switch-h) - var(--top));
       }
-      body.phone[data-view='chat'] #course {
+      body.phone[data-view='chat'] #view {
         visibility: hidden;
       }
       body.phone #chat {
-        top: 0;
+        top: var(--top);
         left: 0;
         right: 0 !important;
         bottom: var(--switch-h) !important;
@@ -763,7 +1036,7 @@
       }
       body.phone #panel {
         width: auto !important;
-        height: calc(100dvh - var(--switch-h) - var(--head, 2.75rem)) !important;
+        height: calc(100dvh - var(--switch-h) - var(--top) - var(--head, 2.75rem)) !important;
         min-width: 0;
         max-width: none;
         max-height: none;
@@ -915,7 +1188,86 @@
     </style>
   </head>
   <body>
-    <iframe id="course" title="LiaScript course" data-t-title="LiaScript course"></iframe>
+    <!-- the bar, over the course and the chat in every view: the icons are
+         those of Lucide (ISC license, lucide.dev) -->
+    <header id="top">
+      <button id="home" type="button" disabled title="Back to the start of the course" data-t-title="Back to the start of the course" aria-label="Back to the start of the course" data-t-aria-label="Back to the start of the course">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+        <path
+        d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+        />
+        </svg>
+      </button>
+      <nav id="path" aria-label="Files" data-t-aria-label="Files" data-target="course"></nav>
+      <button id="devices" type="button" aria-expanded="false" title="Preview on different devices" data-t-title="Preview on different devices" aria-label="Preview on different devices" data-t-aria-label="Preview on different devices">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8" />
+        <path d="M10 19v-3.96 3.15" />
+        <path d="M7 19h5" />
+        <rect width="6" height="10" x="16" y="12" rx="2" />
+        </svg>
+        <span data-t="Devices">Devices</span>
+      </button>
+      <button id="browse" type="button" title="Open a web page" data-t-title="Open a web page" aria-expanded="false" aria-label="Open a web page" data-t-aria-label="Open a web page">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+        <path d="M2 12h20" />
+        </svg>
+        <span data-t="Web page">Web page</span>
+      </button>
+      <button id="phone" type="button" aria-pressed="false" aria-expanded="false" hidden title="Open on a phone" data-t-title="Open on a phone" aria-label="Open on a phone" data-t-aria-label="Open on a phone">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+        <path d="M12 18h.01" />
+        </svg>
+        <span data-t="Phone">Phone</span>
+      </button>
+      <!-- the agent, opens and closes the chat -->
+      <button id="chat-button" type="button" aria-expanded="true" aria-label="LiaAgent">LiaAgent</button>
+      <div id="row" hidden>
+        <select id="device" title="Preview device" data-t-title="Preview device" aria-label="Preview device" data-t-aria-label="Preview device"></select>
+        <button id="rotate" type="button" title="Rotate device" data-t-title="Rotate device" aria-label="Rotate device" data-t-aria-label="Rotate device" data-t="Rotate">Rotate</button>
+        <button id="fit" type="button" title="Scale the device to fit the window" data-t-title="Scale the device to fit the window" data-t="Fit">Fit</button>
+        <button id="actual" type="button" title="Show at actual size (scroll)" data-t-title="Show at actual size (scroll)">100 %</button>
+        <select id="scaling" title="Display scaling inside the device" data-t-title="Display scaling inside the device" aria-label="Display scaling inside the device" data-t-aria-label="Display scaling inside the device"></select>
+        <span id="size"></span>
+      </div>
+    </header>
+    <!-- fold out below the bar, one at a time -->
+    <form id="address" hidden>
+      <input
+        name="url"
+        type="text"
+        inputmode="url"
+        aria-label="Web address"
+        data-t-aria-label="Web address"
+        placeholder="https://de.wikipedia.org/wiki/…"
+      />
+    </form>
+    <div id="share" hidden>
+      <div id="share-qr"></div>
+      <div class="share-text">
+        <p data-t="Scan it with the phone: course and chat open there, you continue where you are.">
+          Scan it with the phone: course and chat open there, you continue where you are.
+        </p>
+        <p id="share-error" role="alert" hidden></p>
+        <p class="share-actions">
+          <button id="share-copy" type="button" data-t="Copy link">Copy link</button>
+          <button id="share-stop" type="button" data-t="Stop sharing">Stop sharing</button>
+        </p>
+        <p class="share-note" data-t="Anyone with the link sees the course and the chat and can write to the assistant.">
+          Anyone with the link sees the course and the chat and can write to the assistant.
+        </p>
+      </div>
+    </div>
+    <!-- the frame is only resized, never moved: that would reload the course -->
+    <div id="view">
+      <div id="holder">
+        <iframe id="course" name="course" title="LiaScript course" data-t-title="LiaScript course"></iframe>
+      </div>
+    </div>
 
     <details id="chat" open>
       <summary id="who">LiaAgent</summary>
@@ -926,7 +1278,7 @@
           <span class="text"></span><span data-t="To the course">To the course</span>
         </button>
         <div id="bar">
-          <!-- the icons: the icon font of the player (chat.css), and four of
+          <!-- the icons: the icon font of the player (chat.css), and one of
                Lucide (ISC license, lucide.dev) where it has none -->
           <select id="sessions" aria-label="Chat"></select>
           <div id="agents" role="radiogroup" aria-label="Agent" data-t-aria-label="Agent" hidden></div>
@@ -961,82 +1313,12 @@
           >
             <i class="icon" aria-hidden="true">&#xea58;</i>
           </button>
-          <button
-            id="browse"
-            class="tool"
-            type="button"
-            title="Open a web page"
-            data-t-title="Open a web page"
-            data-t-aria-label="Open a web page"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="10" />
-              <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
-              <path d="M2 12h20" />
-            </svg>
-          </button>
-          <button id="files" class="tool" type="button" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
-              />
-            </svg>
-          </button>
-          <button id="home" class="tool" type="button" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
-              <path
-                d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
-              />
-            </svg>
-          </button>
-          <button
-            id="phone"
-            class="tool"
-            type="button"
-            aria-pressed="false"
-            title="Open on a phone"
-            data-t-title="Open on a phone"
-            data-t-aria-label="Open on a phone"
-            hidden
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
-              <path d="M12 18h.01" />
-            </svg>
-          </button>
           <button id="dock" class="tool" type="button" aria-pressed="false" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <rect width="18" height="18" x="3" y="3" rx="2" />
               <path d="M15 3v18" />
             </svg>
           </button>
-        </div>
-        <form id="address" hidden>
-          <input
-            name="url"
-            type="text"
-            inputmode="url"
-            aria-label="Web address"
-            data-t-aria-label="Web address"
-            placeholder="https://de.wikipedia.org/wiki/…"
-          />
-        </form>
-        <div id="share" hidden>
-          <div id="share-qr"></div>
-          <div class="share-text">
-            <p data-t="Scan it with the phone: course and chat open there, you continue where you are.">
-              Scan it with the phone: course and chat open there, you continue where you are.
-            </p>
-            <p id="share-error" role="alert" hidden></p>
-            <p class="share-actions">
-              <button id="share-copy" type="button" data-t="Copy link">Copy link</button>
-              <button id="share-stop" type="button" data-t="Stop sharing">Stop sharing</button>
-            </p>
-            <p class="share-note" data-t="Anyone with the link sees the course and the chat and can write to the assistant.">
-              Anyone with the link sees the course and the chat and can write to the assistant.
-            </p>
-          </div>
         </div>
         <p
           id="mute-info"
@@ -1114,12 +1396,17 @@
       </button>
     </nav>
 
+    <!-- a picture of a message, enlarged by a click on it -->
+    <dialog id="zoom" aria-label="Enlarged picture" data-t-aria-label="Enlarged picture"><img alt="" /></dialog>
+
     <!-- the messages: LiaScript, served from node_modules/@liascript/chat -->
     <script src="lia-chat/element.js"></script>
     <!-- the teacher personas: DiceBear portraits, built by npm run build -->
     <script src="teachers.js"></script>
     <script src="avatar.js"></script>
     <script src="activity.js"></script>
+    <script src="bar.js"></script>
+    <script src="device.js"></script>
     <script src="chat.js"></script>
     <!-- the class channel, only behind lialms --users -->
     <script src="class.js"></script>
