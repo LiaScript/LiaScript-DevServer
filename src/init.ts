@@ -123,6 +123,28 @@ function opencodePlugin(root: string, update: boolean, from: string) {
   return true
 }
 
+// Cline (4.x) reads the MCP servers of a project only from a plugin in .cline/plugins.
+// It starts them in the plugin's folder (cwd cannot leave it, hence --cwd) and takes a
+// bare command only, so not the absolute path of a standalone binary
+const CLINE = path.join('.cline', 'plugins', 'liascript')
+
+function clinePlugin(root: string) {
+  const dir = path.join(root, CLINE)
+  if (fs.existsSync(dir)) return console.log('kept   ', CLINE)
+  if ((process as any).pkg) return console.log('skipped', CLINE, '(Cline needs liamcp on the PATH)')
+  const schema = 'https://agent-plugins.org/schemas/1.0.0/'
+  const write = (file: string, json: object) => fs.writeFileSync(path.join(dir, file), JSON.stringify(json, null, 2) + '\n')
+  fs.mkdirSync(dir, { recursive: true })
+  write('plugin.json', { $schema: schema + 'plugin.schema.json', name: 'liascript', description: 'LiaScript DevServer: preview and chat' })
+  write('mcp.json', {
+    $schema: schema + 'mcp.schema.json',
+    mcpServers: {
+      liascript: { type: 'stdio', command: 'liamcp', args: ['--cwd', '${PLUGIN_ROOT}/../../..', '--mcp', '--live', '-i', 'journal.md'] },
+    },
+  })
+  console.log('wrote  ', CLINE)
+}
+
 // Claude Code starts the server without asking (after the folder's trust prompt)
 function claudeSettings(root: string) {
   const file = path.join(root, '.claude', 'settings.json')
@@ -155,6 +177,7 @@ export async function init(update: boolean, root = process.cwd(), plugin = PLUGI
     mcpJson(root)
     opencodeJson(root)
     if (opencodePlugin(root, update, plugin)) ours.push(PLUGIN)
+    clinePlugin(root)
     claudeSettings(root)
     gitignore(root, ours)
   } finally {

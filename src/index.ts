@@ -3,6 +3,8 @@ const argv = require('minimist')(process.argv.slice(2))
 
 // with --mcp stdout carries the MCP protocol, everything else goes to stderr
 if (argv.mcp) console.log = console.error
+// Cline starts a server of a project in .cline/plugins/<name>, .chats belong into the project
+if (argv.cwd) process.chdir(argv.cwd)
 
 import * as server from './lib'
 import { mcp } from './mcp'
@@ -30,8 +32,8 @@ if (argv.h || argv.help) {
   liascript()
 
   console.log('init             put LiaAgent, the LiaScript skills, .mcp.json,')
-  console.log('                 opencode.json and the OpenCode plugin into')
-  console.log('                 this folder, keeps existing files')
+  console.log('                 opencode.json, the OpenCode and the Cline plugin')
+  console.log('                 into this folder, keeps existing files')
   console.log('update           fetch LiaAgent and the skills again, replaces')
   console.log('                 their files and the plugin, keeps the configs')
   console.log()
@@ -49,6 +51,7 @@ if (argv.h || argv.help) {
   console.log('-t  --test       test online on https://LiaScript.github.io')
   console.log('    --mcp        serve as MCP server on stdio for AI agents,')
   console.log('                 to be started from the MCP config of the agent')
+  console.log('    --cwd        work in this folder, where --mcp keeps .chats')
   console.log('    --share      share it over WebRTC, prints a link for other')
   console.log('                 browsers, e.g. a phone; --share URL names the share')
   console.log('                 page (default: ' + SHARE_PAGE + ');')

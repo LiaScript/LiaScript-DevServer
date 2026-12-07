@@ -180,6 +180,10 @@ async function checkUpdate() {
       ['liamcp', '--mcp', '--live', '-i', 'journal.md'],
       'init writes opencode.json in the format of opencode 1.x and 2.x'
     )
+    const cline = path.join(root, '.cline/plugins/liascript')
+    assert.strictEqual(JSON.parse(read('.cline/plugins/liascript/plugin.json')).name, 'liascript', 'init writes a Cline plugin')
+    const { args } = JSON.parse(read('.cline/plugins/liascript/mcp.json')).mcpServers.liascript
+    assert.strictEqual(path.resolve(args[1].replace('${PLUGIN_ROOT}', cline)), root, 'whose server works in the project, not the plugin')
     fs.writeFileSync(path.join(root, 'opencode.json'), '{"model":"x","mcp":{"servers":{"liascript":{"type":"local","command":["mine"]}}}}')
     fs.appendFileSync(path.join(root, '.opencode/plugins/liascript.js'), '// old\n')
     fs.writeFileSync(path.join(root, '.opencode/plugins/mine.js'), 'export const Mine = async () => ({})\n')

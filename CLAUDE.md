@@ -297,7 +297,10 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
   `.claude/settings.json` `enabledMcpjsonServers` gets `liascript`, so Claude Code starts it without asking.
   `opencode.json` gets the server the same way, and `.opencode/plugins/liascript.js` a copy of
   `src/opencode-plugin.js` (the build puts it in `dist/`, `init` reads it there, also as a `pkg` asset); it is
-  LiaAgent's while its first line is `// liamcp OpenCode plugin`.
+  LiaAgent's while its first line is `// liamcp OpenCode plugin`. Cline 4.x reads servers of a project only
+  from an Agent Plugin, `.cline/plugins/liascript/` (`plugin.json`, `mcp.json`, written once, never replaced, not
+  for a `pkg` binary: Cline takes a bare command only); it starts the server in that folder, so `--cwd` leads
+  back to the project, where `.chats/` belongs.
   `.gitignore` gets the missing lines of `node_modules/` and every path `put()` counts as LiaAgent's (written or
   kept, never the user's own), one per skill, so skills of the user stay in the repository.
 - **`src/share.ts` + `share/`** — `--share`: the server for a phone or another browser elsewhere over WebRTC,
