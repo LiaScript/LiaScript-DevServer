@@ -7,6 +7,7 @@ import * as path from 'path'
 
 const git = require('isomorphic-git')
 const http = require('isomorphic-git/http/node')
+const toml = require('smol-toml')
 
 // only these: the repository may hold a README.md or journal.md of its own,
 // which must never overwrite the course
@@ -75,6 +76,7 @@ async function fetchRepo(url: string, tmp: string) {
 // a standalone binary is not on the PATH as liamcp
 const MCP_COMMAND = (process as any).pkg ? process.execPath : 'liamcp'
 const MCP_ARGS = ['--mcp', '--live', '-i', 'journal.md']
+const CODEX_CHAT_TOOLS = ['get_state', 'goto', 'set_agent', 'read_section', 'read_chat', 'chat', 'wait_for_event']
 
 // adds the liascript server, never changes one that is there
 function mcpJson(root: string) {
@@ -93,18 +95,33 @@ function mcpJson(root: string) {
 function codexToml(root: string) {
   const rel = path.join('.codex', 'config.toml')
   const file = path.join(root, rel)
-  const config = `[mcp_servers.liascript]
+  const original = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+  const defaults = `[mcp_servers.liascript]
 command = ${JSON.stringify(MCP_COMMAND)}
 args = ${JSON.stringify(MCP_ARGS)}
 tool_timeout_sec = 3600
 `
-  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const parse = (text: string) => toml.parse(text, { integersAsBigInt: true })
+  const config = parse(original)
+  config.mcp_servers ??= {}
+  const existing = config.mcp_servers.liascript
+  const server = (config.mcp_servers.liascript ??= parse(defaults).mcp_servers.liascript)
+  server.tools ??= {}
+  const missing = CODEX_CHAT_TOOLS.filter((name) => server.tools[name]?.approval_mode === undefined)
+  if (!missing.length) return console.log('kept   ', rel)
+
+  const approvals = missing.map((name) => `[mcp_servers.liascript.tools.${name}]\napproval_mode = "approve"\n`)
+  const prefix = original && (original.endsWith('\n') ? original + '\n' : original + '\n\n')
+  let updated = prefix + [...(existing ? [] : [defaults]), ...approvals].join('\n')
   try {
-    fs.writeFileSync(file, config, { flag: 'wx' })
-  } catch (error: any) {
-    if (error.code !== 'EEXIST') throw error
-    return console.log('kept   ', rel)
+    parse(updated)
+  } catch {
+    // Inline tables and tools with existing settings need to be merged structurally.
+    for (const name of missing) (server.tools[name] ??= {}).approval_mode = 'approve'
+    updated = toml.stringify(config, { numbersAsFloat: true })
   }
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, updated)
   console.log('wrote  ', rel)
 }
 

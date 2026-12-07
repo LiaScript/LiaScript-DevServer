@@ -175,15 +175,14 @@ async function checkUpdate() {
     await built.init(false, root, plugin)
     assert.strictEqual(read('CLAUDE.md'), '# LiaAgent\n\nold\n', 'init keeps what is there')
     const codex = '.codex/config.toml'
-    assert.strictEqual(
-      read(codex),
-      '[mcp_servers.liascript]\ncommand = "liamcp"\nargs = ["--mcp","--live","-i","journal.md"]\ntool_timeout_sec = 3600\n',
-      'init writes the Codex MCP server for this course',
-    )
-    const customCodex = '# My Codex config\nmodel = "custom"\n'
+    const codexServer = '[mcp_servers.liascript]\ncommand = "liamcp"\nargs = ["--mcp","--live","-i","journal.md"]\ntool_timeout_sec = 3600\n'
+    const approval = (name) => `\n[mcp_servers.liascript.tools.${name}]\napproval_mode = "approve"\n`
+    const chatApprovals = ['goto', 'set_agent', 'read_section', 'read_chat', 'chat', 'wait_for_event'].map(approval).join('')
+    assert.strictEqual(read(codex), codexServer + approval('get_state') + chatApprovals, 'init approves only the chat workflow')
+    const customCodex = '# My Codex config\nmodel = "custom"\n\n' + codexServer.replace('"liamcp"', '"my-liamcp"') + approval('get_state')
     fs.writeFileSync(path.join(root, codex), customCodex)
     await built.init(false, root, plugin)
-    assert.strictEqual(read(codex), customCodex, 'init keeps an existing Codex config')
+    assert.strictEqual(read(codex), customCodex + chatApprovals, 'init adds the missing approvals and preserves existing text')
     assert.strictEqual(read('.opencode/plugins/liascript.js'), fs.readFileSync(plugin, 'utf8'), 'init writes the OpenCode plugin')
     assert.deepStrictEqual(
       JSON.parse(read('opencode.json')).mcp.liascript.command,
@@ -202,7 +201,7 @@ async function checkUpdate() {
     assert.strictEqual(read('CLAUDE.md'), '# LiaAgent\n\nnew\n', 'update replaces a file of LiaAgent')
     assert.strictEqual(read('AGENTS.md'), '# LiaAgent\n\nnew\n', 'and one with the former name')
     assert.strictEqual(read('.windsurfrules'), '# My project\n', "the user's own file stays")
-    assert.strictEqual(read(codex), customCodex, 'update keeps an existing Codex config')
+    assert.strictEqual(read(codex), customCodex + chatApprovals, 'repeating the migration is a no-op')
     assert.strictEqual(JSON.parse(read('opencode.json')).mcp.servers.liascript.command[0], 'mine', 'and so does their opencode server entry')
     assert.strictEqual(read('.opencode/plugins/liascript.js'), fs.readFileSync(plugin, 'utf8'), 'update replaces the OpenCode plugin')
     assert.ok(fs.existsSync(path.join(root, '.opencode/plugins/mine.js')), 'and leaves plugins of the user alone')
@@ -213,6 +212,15 @@ async function checkUpdate() {
         '/.claude/skills/liascript-syntax/\n/.agents/skills/liascript-syntax/\n/.opencode/plugins/liascript.js\n',
       'init adds LiaAgent, the skills and node_modules to .gitignore once, never a file of the user'
     )
+    const { parse, stringify } = require('smol-toml')
+    fs.writeFileSync(path.join(root, codex), customCodex + '\n[mcp_servers.liascript.tools.goto]\napproval_mode = "prompt"\n\n[mcp_servers.liascript.tools.chat]\noutput_token_limit = 3000\n')
+    const before = parse(read(codex))
+    await built.init(true, root, plugin)
+    const after = parse(read(codex))
+    for (const name of ['set_agent', 'read_section', 'read_chat', 'chat', 'wait_for_event']) {
+      ;(before.mcp_servers.liascript.tools[name] ??= {}).approval_mode = 'approve'
+    }
+    assert.deepStrictEqual(after, parse(stringify(before)), 'update merges an existing tool table and keeps explicit approvals')
   } finally {
     console.log = log
     fs.rmSync(root, { recursive: true, force: true })
@@ -828,13 +836,19 @@ async function main() {
   msg = notifications.pop()
   assert.deepStrictEqual(msg.params.meta, { type: 'chat' })
   assert.strictEqual(JSON.parse(msg.params.content).params.text, 'hello')
-  const hello = JSON.parse(msg.params.content).entry
+  const { entry: hello, session: helloSession } = JSON.parse(msg.params.content)
   assert.ok(Number.isInteger(hello), 'a chat event has its entry: ' + msg.params.content)
   assert.deepStrictEqual(JSON.parse(posted.data), { entry: hello }, 'the shell that sent it learns its number')
   // nobody took it yet: the chat does not claim that anybody thinks
   assert.ok(stream.endsWith('data: {"status":"Waiting for the assistant…"}\n\n'), 'waiting: ' + stream)
-  await tool('wait_for_event', {}) // drain the fallback queue
+  const helloEvent = await tool('wait_for_event', {})
+  assert.strictEqual(helloEvent.session, helloSession)
+  assert.strictEqual(helloEvent.entry, hello)
   assert.ok(stream.endsWith('data: {"status":"Thinking…"}\n\n'), 'a tool call is a sign of the agent: ' + stream)
+  const savedHello = await tool('read_chat', { last: 1 })
+  assert.strictEqual(savedHello.id, helloSession, 'push and polling identify the same saved chat')
+  assert.strictEqual(savedHello.skipped, hello, 'the saved entry has the same number as the event')
+  assert.strictEqual(savedHello.entries[0].text, 'hello')
 
   // the user wrote again while the agent answered the first message
   await post({ type: 'chat', params: { text: 'and another thing' } })
@@ -842,6 +856,8 @@ async function main() {
   await tool('wait_for_event', {})
   assert.deepStrictEqual(await tool('chat', { markdown: 'about hello', reply_to: hello }), { sent: true, newer_user_messages: 1 })
   assert.deepStrictEqual(await tool('chat', { markdown: 'about both', reply_to: hello + 1 }), { sent: true })
+  const savedReplies = await tool('read_chat', { session: helloSession, last: 2 })
+  assert.deepStrictEqual(savedReplies.entries.map((entry) => entry.reply_to), [hello, hello + 1], 'replies identify the inputs they answered')
 
   // a form answered while the agent wrote: the result names it
   const meanwhile = await tool('chat', { markdown: 'pick once more', inputs, wait: false })
