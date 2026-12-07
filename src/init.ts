@@ -75,7 +75,7 @@ async function fetchRepo(url: string, tmp: string) {
 
 // a standalone binary is not on the PATH as liamcp
 const MCP_COMMAND = (process as any).pkg ? process.execPath : 'liamcp'
-const MCP_ARGS = ['--mcp', '--live', '-i', 'journal.md']
+const MCP_ARGS = ['--mcp', '--live', '--proxy', 'full', '--pdf', '-i', 'journal.md']
 // the preview and the chat, all of them read the course or write the chat only: write_section, run_in_page
 // and the git tools keep asking
 const CODEX_CHAT_TOOLS = ['get_state', 'goto', 'set_agent', 'read_section', 'read_chat', 'chat', 'wait_for_event', 'outline', 'find_teacher']
@@ -218,7 +218,7 @@ function clinePlugin(root: string) {
   write('mcp.json', {
     $schema: schema + 'mcp.schema.json',
     mcpServers: {
-      liascript: { type: 'stdio', command: 'liamcp', args: ['--cwd', '${PLUGIN_ROOT}/../../..', '--mcp', '--live', '-i', 'journal.md'] },
+      liascript: { type: 'stdio', command: 'liamcp', args: ['--cwd', '${PLUGIN_ROOT}/../../..', ...MCP_ARGS] },
     },
   })
   console.log('wrote  ', CLINE)

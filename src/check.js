@@ -175,7 +175,7 @@ async function checkUpdate() {
     await built.init(false, root, plugin)
     assert.strictEqual(read('CLAUDE.md'), '# LiaAgent\n\nold\n', 'init keeps what is there')
     const codex = '.codex/config.toml'
-    const codexServer = '[mcp_servers.liascript]\ncommand = "liamcp"\nargs = ["--mcp","--live","-i","journal.md"]\ntool_timeout_sec = 3600\n'
+    const codexServer = '[mcp_servers.liascript]\ncommand = "liamcp"\nargs = ["--mcp","--live","--proxy","full","--pdf","-i","journal.md"]\ntool_timeout_sec = 3600\n'
     const approval = (name) => `\n[mcp_servers.liascript.tools.${name}]\napproval_mode = "approve"\n`
     const chatApprovals = ['goto', 'set_agent', 'read_section', 'read_chat', 'chat', 'wait_for_event', 'outline', 'find_teacher'].map(approval).join('')
     assert.strictEqual(read(codex), codexServer + approval('get_state') + chatApprovals, 'init approves only the chat workflow')
@@ -184,7 +184,7 @@ async function checkUpdate() {
     await built.init(false, root, plugin)
     assert.strictEqual(read(codex), customCodex + chatApprovals, 'init adds the missing approvals and preserves existing text')
     const vibe = '.vibe/config.toml'
-    const vibeServer = '[[mcp_servers]]\nname = "liascript"\ntransport = "stdio"\ncommand = "liamcp"\nargs = ["--mcp","--live","-i","journal.md"]\nstartup_timeout_sec = 30\ntool_timeout_sec = 3600\n'
+    const vibeServer = '[[mcp_servers]]\nname = "liascript"\ntransport = "stdio"\ncommand = "liamcp"\nargs = ["--mcp","--live","--proxy","full","--pdf","-i","journal.md"]\nstartup_timeout_sec = 30\ntool_timeout_sec = 3600\n'
     const permission = (name) => `\n[tools.liascript_${name}]\npermission = "always"\n`
     const chatPermissions = ['goto', 'set_agent', 'read_section', 'read_chat', 'chat', 'wait_for_event', 'outline', 'find_teacher'].map(permission).join('')
     assert.strictEqual(read(vibe), vibeServer + permission('get_state') + chatPermissions, 'init writes the server and permissions for Mistral Vibe')
@@ -201,13 +201,16 @@ async function checkUpdate() {
     assert.strictEqual(read('.opencode/plugins/liascript.js'), fs.readFileSync(plugin, 'utf8'), 'init writes the OpenCode plugin')
     assert.deepStrictEqual(
       JSON.parse(read('opencode.json')).mcp.liascript.command,
-      ['liamcp', '--mcp', '--live', '-i', 'journal.md'],
+      ['liamcp', '--mcp', '--live', '--proxy', 'full', '--pdf', '-i', 'journal.md'],
       'init writes opencode.json in the format of opencode 1.x and 2.x'
     )
     const cline = path.join(root, '.cline/plugins/liascript')
     assert.strictEqual(JSON.parse(read('.cline/plugins/liascript/plugin.json')).name, 'liascript', 'init writes a Cline plugin')
     const { args } = JSON.parse(read('.cline/plugins/liascript/mcp.json')).mcpServers.liascript
     assert.strictEqual(path.resolve(args[1].replace('${PLUGIN_ROOT}', cline)), root, 'whose server works in the project, not the plugin')
+    const mcpArgs = ['--mcp', '--live', '--proxy', 'full', '--pdf', '-i', 'journal.md']
+    assert.deepStrictEqual(args.slice(2), mcpArgs, 'with the options of the other configs')
+    assert.deepStrictEqual(JSON.parse(read('.mcp.json')).mcpServers.liascript.args, mcpArgs, 'init turns on the full proxy and the PDF viewer')
     fs.writeFileSync(path.join(root, 'opencode.json'), '{"model":"x","mcp":{"servers":{"liascript":{"type":"local","command":["mine"]}}}}')
     fs.appendFileSync(path.join(root, '.opencode/plugins/liascript.js'), '// old\n')
     fs.writeFileSync(path.join(root, '.opencode/plugins/mine.js'), 'export const Mine = async () => ({})\n')

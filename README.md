@@ -49,7 +49,7 @@ other agents follow below.
      about LiaScript's syntax, templates, themes and exports, into
      `.claude/skills/` (Claude Code) and `.agents/skills/` (Codex, Copilot and
      others),
-   - `.mcp.json` with the server `liascript` (`liamcp --mcp --live -i journal.md`),
+   - `.mcp.json` with the server `liascript` (`liamcp --mcp --live --proxy full --pdf -i journal.md`),
    - `.codex/config.toml` with the same server for Codex and individual approvals for the preview and chat,
    - `.vibe/config.toml` with the same server and permissions for Mistral Vibe,
    - `.claude/settings.json`, which lets Claude Code start that server without
@@ -411,7 +411,7 @@ course:
   "mcpServers": {
     "liascript": {
       "command": "liamcp",
-      "args": ["--mcp", "--live", "-i", "README.md"]
+      "args": ["--mcp", "--live", "--proxy", "full", "--pdf", "-i", "README.md"]
     }
   }
 }
@@ -425,7 +425,7 @@ manually, add this server to the project's `.codex/config.toml` or to
 ```toml
 [mcp_servers.liascript]
 command = "liamcp"
-args = ["--mcp", "--live", "-i", "/path/to/README.md"]
+args = ["--mcp", "--live", "--proxy", "full", "--pdf", "-i", "/path/to/README.md"]
 tool_timeout_sec = 3600
 
 [mcp_servers.liascript.tools.get_state]
@@ -827,6 +827,10 @@ another site in a course. `--proxy` decides how:
 - `off`: no web pages; **Web page** is hidden and links to other sites open in a new tab.
 - `full` (experimental): everything goes through the devServer, with cookies,
   forms and single page apps, in memory only. Some sites hang Firefox.
+
+The configs that `liamcp init` writes turn on `--proxy full` and `--pdf`.
+Remove them from the `args` of the server to go back to `read` and the
+browser's own PDF viewer.
 
 A link to a course on the LiaScript website
 (`https://liascript.github.io/course/?<address of its Markdown>`) opens in the
