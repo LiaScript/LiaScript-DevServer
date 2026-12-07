@@ -127,6 +127,45 @@ tool_timeout_sec = 3600
   console.log('wrote  ', rel)
 }
 
+// Mistral Vibe reads no .mcp.json and loads .vibe/config.toml only in a folder the user trusted.
+// Its default timeouts (10 s start, 60 s per call) are too short for a pkg binary and git_clone
+function vibeToml(root: string) {
+  const rel = path.join('.vibe', 'config.toml')
+  const file = path.join(root, rel)
+  const note = '(Vibe loads it once you trust the folder)'
+  const original = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+  const server = `[[mcp_servers]]
+name = "liascript"
+transport = "stdio"
+command = ${JSON.stringify(MCP_COMMAND)}
+args = ${JSON.stringify(MCP_ARGS)}
+startup_timeout_sec = 30
+tool_timeout_sec = 3600
+`
+  const parse = (text: string) => toml.parse(text, { integersAsBigInt: true })
+  const config = parse(original)
+  const servers = (config.mcp_servers ??= [])
+  const hasServer = servers.some((s: any) => s.name === 'liascript')
+  config.tools ??= {}
+  const missing = CODEX_CHAT_TOOLS.map((name) => 'liascript_' + name).filter((name) => config.tools[name]?.permission === undefined)
+  if (hasServer && !missing.length) return console.log('kept   ', rel, note)
+
+  const permissions = missing.map((name) => `[tools.${name}]\npermission = "always"\n`)
+  const prefix = original && (original.endsWith('\n') ? original + '\n' : original + '\n\n')
+  let updated = prefix + [...(hasServer ? [] : [server]), ...permissions].join('\n')
+  try {
+    parse(updated)
+  } catch {
+    // inline tables or tool tables with other settings need a structural merge, as for Codex
+    if (!hasServer) servers.push(parse(server).mcp_servers[0])
+    for (const name of missing) (config.tools[name] ??= {}).permission = 'always'
+    updated = toml.stringify(config, { numbersAsFloat: true })
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, updated)
+  console.log('wrote  ', rel, note)
+}
+
 // opencode does not read .mcp.json; mcp.<name> works in 1.x and 2.x, mcp.servers.<name> only in 2.x
 function opencodeJson(root: string) {
   const file = path.join(root, 'opencode.json')
@@ -216,6 +255,7 @@ export async function init(update: boolean, root = process.cwd(), plugin = PLUGI
     }
     mcpJson(root)
     codexToml(root)
+    vibeToml(root)
     opencodeJson(root)
     if (opencodePlugin(root, update, plugin)) ours.push(PLUGIN)
     clinePlugin(root)

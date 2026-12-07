@@ -32,7 +32,8 @@ if (argv.h || argv.help) {
   liascript()
 
   console.log('init             put LiaAgent, the LiaScript skills, .mcp.json,')
-  console.log('                 .codex/config.toml, opencode.json and the plugins')
+  console.log('                 .codex/config.toml, .vibe/config.toml, opencode.json')
+  console.log('                 and the plugins')
   console.log('                 into this folder, keeps existing files')
   console.log('update           fetch LiaAgent and the skills again, replaces')
   console.log('                 their files and the plugin, keeps the configs')

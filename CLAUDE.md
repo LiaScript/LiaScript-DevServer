@@ -297,7 +297,9 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
   `.claude/settings.json` `enabledMcpjsonServers` gets `liascript`, so Claude Code starts it without asking.
   `opencode.json` gets the server the same way, and `.opencode/plugins/liascript.js` a copy of
   `src/opencode-plugin.js` (the build puts it in `dist/`, `init` reads it there, also as a `pkg` asset); it is
-  LiaAgent's while its first line is `// liamcp OpenCode plugin`. Cline 4.x reads servers of a project only
+  LiaAgent's while its first line is `// liamcp OpenCode plugin`. `.vibe/config.toml` (Mistral Vibe, loaded only in a
+  trusted folder) gets a `[[mcp_servers]]` entry `liascript` and `permission = "always"` for the chat tools. Vibe drops
+  the server `instructions` and MCP prompts and gives a stdio server only `HOME`, `PATH` and the like, no `DISPLAY`. Cline 4.x reads servers of a project only
   from an Agent Plugin, `.cline/plugins/liascript/` (`plugin.json`, `mcp.json`, written once, never replaced, not
   for a `pkg` binary: Cline takes a bare command only); it starts the server in that folder, so `--cwd` leads
   back to the project, where `.chats/` belongs.

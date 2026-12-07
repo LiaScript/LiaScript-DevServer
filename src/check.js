@@ -183,6 +183,21 @@ async function checkUpdate() {
     fs.writeFileSync(path.join(root, codex), customCodex)
     await built.init(false, root, plugin)
     assert.strictEqual(read(codex), customCodex + chatApprovals, 'init adds the missing approvals and preserves existing text')
+    const vibe = '.vibe/config.toml'
+    const vibeServer = '[[mcp_servers]]\nname = "liascript"\ntransport = "stdio"\ncommand = "liamcp"\nargs = ["--mcp","--live","-i","journal.md"]\nstartup_timeout_sec = 30\ntool_timeout_sec = 3600\n'
+    const permission = (name) => `\n[tools.liascript_${name}]\npermission = "always"\n`
+    const chatPermissions = ['goto', 'set_agent', 'read_section', 'read_chat', 'chat', 'wait_for_event', 'outline', 'find_teacher'].map(permission).join('')
+    assert.strictEqual(read(vibe), vibeServer + permission('get_state') + chatPermissions, 'init writes the server and permissions for Mistral Vibe')
+    const customVibe = 'active_model = "devstral"\n\n' + vibeServer.replace('"liamcp"', '"my-liamcp"') + permission('get_state')
+    fs.writeFileSync(path.join(root, vibe), customVibe)
+    await built.init(false, root, plugin)
+    assert.strictEqual(read(vibe), customVibe + chatPermissions, 'init keeps a Vibe server of the user and adds the missing permissions')
+    fs.writeFileSync(path.join(root, vibe), 'mcp_servers = [{ name = "other", transport = "stdio", command = "x" }]\n\n[tools.liascript_chat]\npermission = "ask"\n\n[tools.liascript_goto]\nallowlist = []\n')
+    await built.init(false, root, plugin)
+    const merged = require('smol-toml').parse(read(vibe))
+    assert.deepStrictEqual(merged.mcp_servers.map((s) => s.name), ['other', 'liascript'], 'init merges an inline server list')
+    assert.strictEqual(merged.tools.liascript_chat.permission, 'ask', 'and keeps an explicit permission')
+    assert.deepStrictEqual({ ...merged.tools.liascript_goto }, { allowlist: [], permission: 'always' }, 'and merges a tool table')
     assert.strictEqual(read('.opencode/plugins/liascript.js'), fs.readFileSync(plugin, 'utf8'), 'init writes the OpenCode plugin')
     assert.deepStrictEqual(
       JSON.parse(read('opencode.json')).mcp.liascript.command,
