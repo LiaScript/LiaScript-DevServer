@@ -177,7 +177,7 @@ async function checkUpdate() {
     const codex = '.codex/config.toml'
     const codexServer = '[mcp_servers.liascript]\ncommand = "liamcp"\nargs = ["--mcp","--live","-i","journal.md"]\ntool_timeout_sec = 3600\n'
     const approval = (name) => `\n[mcp_servers.liascript.tools.${name}]\napproval_mode = "approve"\n`
-    const chatApprovals = ['goto', 'set_agent', 'read_section', 'read_chat', 'chat', 'wait_for_event'].map(approval).join('')
+    const chatApprovals = ['goto', 'set_agent', 'read_section', 'read_chat', 'chat', 'wait_for_event', 'outline', 'find_teacher'].map(approval).join('')
     assert.strictEqual(read(codex), codexServer + approval('get_state') + chatApprovals, 'init approves only the chat workflow')
     const customCodex = '# My Codex config\nmodel = "custom"\n\n' + codexServer.replace('"liamcp"', '"my-liamcp"') + approval('get_state')
     fs.writeFileSync(path.join(root, codex), customCodex)
@@ -217,7 +217,7 @@ async function checkUpdate() {
     const before = parse(read(codex))
     await built.init(true, root, plugin)
     const after = parse(read(codex))
-    for (const name of ['set_agent', 'read_section', 'read_chat', 'chat', 'wait_for_event']) {
+    for (const name of ['set_agent', 'read_section', 'read_chat', 'chat', 'wait_for_event', 'outline', 'find_teacher']) {
       ;(before.mcp_servers.liascript.tools[name] ??= {}).approval_mode = 'approve'
     }
     assert.deepStrictEqual(after, parse(stringify(before)), 'update merges an existing tool table and keeps explicit approvals')

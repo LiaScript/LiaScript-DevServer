@@ -76,7 +76,9 @@ async function fetchRepo(url: string, tmp: string) {
 // a standalone binary is not on the PATH as liamcp
 const MCP_COMMAND = (process as any).pkg ? process.execPath : 'liamcp'
 const MCP_ARGS = ['--mcp', '--live', '-i', 'journal.md']
-const CODEX_CHAT_TOOLS = ['get_state', 'goto', 'set_agent', 'read_section', 'read_chat', 'chat', 'wait_for_event']
+// the preview and the chat, all of them read the course or write the chat only: write_section, run_in_page
+// and the git tools keep asking
+const CODEX_CHAT_TOOLS = ['get_state', 'goto', 'set_agent', 'read_section', 'read_chat', 'chat', 'wait_for_event', 'outline', 'find_teacher']
 
 // adds the liascript server, never changes one that is there
 function mcpJson(root: string) {

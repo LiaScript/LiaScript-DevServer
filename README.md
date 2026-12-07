@@ -444,7 +444,16 @@ approval_mode = "approve"
 
 [mcp_servers.liascript.tools.wait_for_event]
 approval_mode = "approve"
+
+[mcp_servers.liascript.tools.outline]
+approval_mode = "approve"
+
+[mcp_servers.liascript.tools.find_teacher]
+approval_mode = "approve"
 ```
+
+`write_section`, `run_in_page` and the git tools get no approval: with an approval policy that never
+asks, Codex refuses them. Add an entry of your own only where the agent may act without a question.
 
 Every agent starts a devServer of its own. If the port is taken, the next free
 one is used, so several of them can run from the same config, and the agent
