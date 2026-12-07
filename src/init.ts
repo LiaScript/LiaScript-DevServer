@@ -1,5 +1,5 @@
 // `liamcp init` and `liamcp update`: LiaAgent, the LiaScript skills and
-// a .mcp.json in the current folder. isomorphic-git fetches them, so it works
+// MCP configurations in the current folder. isomorphic-git fetches the agent and skills, so it works
 // where git cannot be installed, like git.ts.
 import * as fs from 'fs'
 import * as os from 'os'
@@ -72,6 +72,10 @@ async function fetchRepo(url: string, tmp: string) {
   return dir
 }
 
+// a standalone binary is not on the PATH as liamcp
+const MCP_COMMAND = (process as any).pkg ? process.execPath : 'liamcp'
+const MCP_ARGS = ['--mcp', '--live', '-i', 'journal.md']
+
 // adds the liascript server, never changes one that is there
 function mcpJson(root: string) {
   const file = path.join(root, '.mcp.json')
@@ -79,12 +83,29 @@ function mcpJson(root: string) {
   config.mcpServers = config.mcpServers || {}
   if (config.mcpServers.liascript) return console.log('kept   ', '.mcp.json')
   config.mcpServers.liascript = {
-    // a standalone binary is not on the PATH as liamcp
-    command: (process as any).pkg ? process.execPath : 'liamcp',
-    args: ['--mcp', '--live', '-i', 'journal.md'],
+    command: MCP_COMMAND,
+    args: MCP_ARGS,
   }
   fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n')
   console.log('wrote  ', '.mcp.json')
+}
+
+function codexToml(root: string) {
+  const rel = path.join('.codex', 'config.toml')
+  const file = path.join(root, rel)
+  const config = `[mcp_servers.liascript]
+command = ${JSON.stringify(MCP_COMMAND)}
+args = ${JSON.stringify(MCP_ARGS)}
+tool_timeout_sec = 3600
+`
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  try {
+    fs.writeFileSync(file, config, { flag: 'wx' })
+  } catch (error: any) {
+    if (error.code !== 'EEXIST') throw error
+    return console.log('kept   ', rel)
+  }
+  console.log('wrote  ', rel)
 }
 
 // opencode does not read .mcp.json; mcp.<name> works in 1.x and 2.x, mcp.servers.<name> only in 2.x
@@ -95,7 +116,7 @@ function opencodeJson(root: string) {
   if (config.mcp.liascript || config.mcp.servers?.liascript) return console.log('kept   ', 'opencode.json')
   config.mcp.liascript = {
     type: 'local',
-    command: [(process as any).pkg ? process.execPath : 'liamcp', '--mcp', '--live', '-i', 'journal.md'],
+    command: [MCP_COMMAND, ...MCP_ARGS],
   }
   fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n')
   console.log('wrote  ', 'opencode.json')
@@ -175,6 +196,7 @@ export async function init(update: boolean, root = process.cwd(), plugin = PLUGI
       }
     }
     mcpJson(root)
+    codexToml(root)
     opencodeJson(root)
     if (opencodePlugin(root, update, plugin)) ours.push(PLUGIN)
     clinePlugin(root)

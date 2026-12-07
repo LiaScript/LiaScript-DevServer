@@ -174,6 +174,16 @@ async function checkUpdate() {
     console.log = () => {}
     await built.init(false, root, plugin)
     assert.strictEqual(read('CLAUDE.md'), '# LiaAgent\n\nold\n', 'init keeps what is there')
+    const codex = '.codex/config.toml'
+    assert.strictEqual(
+      read(codex),
+      '[mcp_servers.liascript]\ncommand = "liamcp"\nargs = ["--mcp","--live","-i","journal.md"]\ntool_timeout_sec = 3600\n',
+      'init writes the Codex MCP server for this course',
+    )
+    const customCodex = '# My Codex config\nmodel = "custom"\n'
+    fs.writeFileSync(path.join(root, codex), customCodex)
+    await built.init(false, root, plugin)
+    assert.strictEqual(read(codex), customCodex, 'init keeps an existing Codex config')
     assert.strictEqual(read('.opencode/plugins/liascript.js'), fs.readFileSync(plugin, 'utf8'), 'init writes the OpenCode plugin')
     assert.deepStrictEqual(
       JSON.parse(read('opencode.json')).mcp.liascript.command,
@@ -192,6 +202,7 @@ async function checkUpdate() {
     assert.strictEqual(read('CLAUDE.md'), '# LiaAgent\n\nnew\n', 'update replaces a file of LiaAgent')
     assert.strictEqual(read('AGENTS.md'), '# LiaAgent\n\nnew\n', 'and one with the former name')
     assert.strictEqual(read('.windsurfrules'), '# My project\n', "the user's own file stays")
+    assert.strictEqual(read(codex), customCodex, 'update keeps an existing Codex config')
     assert.strictEqual(JSON.parse(read('opencode.json')).mcp.servers.liascript.command[0], 'mine', 'and so does their opencode server entry')
     assert.strictEqual(read('.opencode/plugins/liascript.js'), fs.readFileSync(plugin, 'utf8'), 'update replaces the OpenCode plugin')
     assert.ok(fs.existsSync(path.join(root, '.opencode/plugins/mine.js')), 'and leaves plugins of the user alone')
