@@ -3,6 +3,8 @@ const argv = require('minimist')(process.argv.slice(2))
 
 // with --mcp stdout carries the MCP protocol, everything else goes to stderr
 if (argv.mcp) console.log = console.error
+// Cline starts a server of a project in .cline/plugins/<name>, .chats belong into the project
+if (argv.cwd) process.chdir(argv.cwd)
 
 import * as server from './lib'
 import { mcp } from './mcp'
@@ -32,8 +34,9 @@ if (argv.h || argv.help) {
   liascript()
 
   console.log('init             put LiaAgent, the LiaScript skills, .mcp.json,')
-  console.log('                 opencode.json and the OpenCode plugin into')
-  console.log('                 this folder, keeps existing files')
+  console.log('                 .codex/config.toml, .vibe/config.toml, opencode.json')
+  console.log('                 and the plugins')
+  console.log('                 into this folder, keeps existing files')
   console.log('update           fetch LiaAgent and the skills again, replaces')
   console.log('                 their files and the plugin, keeps the configs')
   console.log()
@@ -69,6 +72,7 @@ if (argv.h || argv.help) {
   console.log('                 specs/) for authors of --users, chosen per user')
   console.log('    --courses    DIR: its subfolders are the courses the admin')
   console.log('                 page copies for a new user (default: .)')
+  console.log('    --cwd        work in this folder, where --mcp keeps .chats')
   console.log('    --share      share it over WebRTC, prints a link for other')
   console.log('                 browsers; --share URL names the share page')
   console.log('                 (default: ' + SHARE_PAGE + ');')

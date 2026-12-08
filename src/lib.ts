@@ -1427,8 +1427,8 @@ export async function start(
         // chat and answer go to the agent the user talks to right now
         agent: command ? agentName : agents.current,
         cmd: command ? body.cmd : '',
-        // its number in the chat, for chat({reply_to}) and read_chat
-        ...(entry && session ? { entry: session.entries.indexOf(entry) } : {}),
+        // Match a queued event to its saved entry even after switching chats.
+        ...(entry && session ? { session: session.id, entry: session.entries.indexOf(entry) } : {}),
         params: checked,
         context: eventContext(),
       })

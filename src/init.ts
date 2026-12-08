@@ -1,5 +1,5 @@
 // `lialms init` and `lialms update`: LiaAgent, the LiaScript skills and
-// a .mcp.json in the current folder. isomorphic-git fetches them, so it works
+// MCP configurations in the current folder. isomorphic-git fetches the agent and skills, so it works
 // where git cannot be installed, like git.ts.
 import * as fs from 'fs'
 import * as os from 'os'
@@ -7,6 +7,7 @@ import * as path from 'path'
 
 const git = require('isomorphic-git')
 const http = require('isomorphic-git/http/node')
+const toml = require('smol-toml')
 
 // only these: the repository may hold a README.md or journal.md of its own,
 // which must never overwrite the course
@@ -72,6 +73,13 @@ async function fetchRepo(url: string, tmp: string) {
   return dir
 }
 
+// a standalone binary is not on the PATH as lialms
+const MCP_COMMAND = (process as any).pkg ? process.execPath : 'lialms'
+const MCP_ARGS = ['--mcp', '--live', '--proxy', 'full', '--pdf', '-i', 'journal.md']
+// the preview and the chat, all of them read the course or write the chat only: write_section, run_in_page
+// and the git tools keep asking
+const CODEX_CHAT_TOOLS = ['get_state', 'goto', 'set_agent', 'read_section', 'read_chat', 'chat', 'wait_for_event', 'outline', 'find_teacher']
+
 // adds the liascript server, never changes one that is there
 function mcpJson(root: string) {
   const file = path.join(root, '.mcp.json')
@@ -79,12 +87,83 @@ function mcpJson(root: string) {
   config.mcpServers = config.mcpServers || {}
   if (config.mcpServers.liascript) return console.log('kept   ', '.mcp.json')
   config.mcpServers.liascript = {
-    // a standalone binary is not on the PATH as lialms
-    command: (process as any).pkg ? process.execPath : 'lialms',
-    args: ['--mcp', '--live', '-i', 'journal.md'],
+    command: MCP_COMMAND,
+    args: MCP_ARGS,
   }
   fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n')
   console.log('wrote  ', '.mcp.json')
+}
+
+function codexToml(root: string) {
+  const rel = path.join('.codex', 'config.toml')
+  const file = path.join(root, rel)
+  const original = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+  const defaults = `[mcp_servers.liascript]
+command = ${JSON.stringify(MCP_COMMAND)}
+args = ${JSON.stringify(MCP_ARGS)}
+tool_timeout_sec = 3600
+`
+  const parse = (text: string) => toml.parse(text, { integersAsBigInt: true })
+  const config = parse(original)
+  config.mcp_servers ??= {}
+  const existing = config.mcp_servers.liascript
+  const server = (config.mcp_servers.liascript ??= parse(defaults).mcp_servers.liascript)
+  server.tools ??= {}
+  const missing = CODEX_CHAT_TOOLS.filter((name) => server.tools[name]?.approval_mode === undefined)
+  if (!missing.length) return console.log('kept   ', rel)
+
+  const approvals = missing.map((name) => `[mcp_servers.liascript.tools.${name}]\napproval_mode = "approve"\n`)
+  const prefix = original && (original.endsWith('\n') ? original + '\n' : original + '\n\n')
+  let updated = prefix + [...(existing ? [] : [defaults]), ...approvals].join('\n')
+  try {
+    parse(updated)
+  } catch {
+    // Inline tables and tools with existing settings need to be merged structurally.
+    for (const name of missing) (server.tools[name] ??= {}).approval_mode = 'approve'
+    updated = toml.stringify(config, { numbersAsFloat: true })
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, updated)
+  console.log('wrote  ', rel)
+}
+
+// Mistral Vibe reads no .mcp.json and loads .vibe/config.toml only in a folder the user trusted.
+// Its default timeouts (10 s start, 60 s per call) are too short for a pkg binary and git_clone
+function vibeToml(root: string) {
+  const rel = path.join('.vibe', 'config.toml')
+  const file = path.join(root, rel)
+  const note = '(Vibe loads it once you trust the folder)'
+  const original = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+  const server = `[[mcp_servers]]
+name = "liascript"
+transport = "stdio"
+command = ${JSON.stringify(MCP_COMMAND)}
+args = ${JSON.stringify(MCP_ARGS)}
+startup_timeout_sec = 30
+tool_timeout_sec = 3600
+`
+  const parse = (text: string) => toml.parse(text, { integersAsBigInt: true })
+  const config = parse(original)
+  const servers = (config.mcp_servers ??= [])
+  const hasServer = servers.some((s: any) => s.name === 'liascript')
+  config.tools ??= {}
+  const missing = CODEX_CHAT_TOOLS.map((name) => 'liascript_' + name).filter((name) => config.tools[name]?.permission === undefined)
+  if (hasServer && !missing.length) return console.log('kept   ', rel, note)
+
+  const permissions = missing.map((name) => `[tools.${name}]\npermission = "always"\n`)
+  const prefix = original && (original.endsWith('\n') ? original + '\n' : original + '\n\n')
+  let updated = prefix + [...(hasServer ? [] : [server]), ...permissions].join('\n')
+  try {
+    parse(updated)
+  } catch {
+    // inline tables or tool tables with other settings need a structural merge, as for Codex
+    if (!hasServer) servers.push(parse(server).mcp_servers[0])
+    for (const name of missing) (config.tools[name] ??= {}).permission = 'always'
+    updated = toml.stringify(config, { numbersAsFloat: true })
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, updated)
+  console.log('wrote  ', rel, note)
 }
 
 // opencode does not read .mcp.json; mcp.<name> works in 1.x and 2.x, mcp.servers.<name> only in 2.x
@@ -95,7 +174,7 @@ function opencodeJson(root: string) {
   if (config.mcp.liascript || config.mcp.servers?.liascript) return console.log('kept   ', 'opencode.json')
   config.mcp.liascript = {
     type: 'local',
-    command: [(process as any).pkg ? process.execPath : 'lialms', '--mcp', '--live', '-i', 'journal.md'],
+    command: [MCP_COMMAND, ...MCP_ARGS],
   }
   fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n')
   console.log('wrote  ', 'opencode.json')
@@ -121,6 +200,28 @@ function opencodePlugin(root: string, update: boolean, from: string) {
   fs.copyFileSync(from, to)
   console.log('wrote  ', PLUGIN)
   return true
+}
+
+// Cline (4.x) reads the MCP servers of a project only from a plugin in .cline/plugins.
+// It starts them in the plugin's folder (cwd cannot leave it, hence --cwd) and takes a
+// bare command only, so not the absolute path of a standalone binary
+const CLINE = path.join('.cline', 'plugins', 'liascript')
+
+function clinePlugin(root: string) {
+  const dir = path.join(root, CLINE)
+  if (fs.existsSync(dir)) return console.log('kept   ', CLINE)
+  if ((process as any).pkg) return console.log('skipped', CLINE, '(Cline needs lialms on the PATH)')
+  const schema = 'https://agent-plugins.org/schemas/1.0.0/'
+  const write = (file: string, json: object) => fs.writeFileSync(path.join(dir, file), JSON.stringify(json, null, 2) + '\n')
+  fs.mkdirSync(dir, { recursive: true })
+  write('plugin.json', { $schema: schema + 'plugin.schema.json', name: 'liascript', description: 'LiaScript DevServer: preview and chat' })
+  write('mcp.json', {
+    $schema: schema + 'mcp.schema.json',
+    mcpServers: {
+      liascript: { type: 'stdio', command: 'lialms', args: ['--cwd', '${PLUGIN_ROOT}/../../..', ...MCP_ARGS] },
+    },
+  })
+  console.log('wrote  ', CLINE)
 }
 
 // Claude Code starts the server without asking (after the folder's trust prompt)
@@ -153,8 +254,11 @@ export async function init(update: boolean, root = process.cwd(), plugin = PLUGI
       }
     }
     mcpJson(root)
+    codexToml(root)
+    vibeToml(root)
     opencodeJson(root)
     if (opencodePlugin(root, update, plugin)) ours.push(PLUGIN)
+    clinePlugin(root)
     claudeSettings(root)
     gitignore(root, ours)
   } finally {
