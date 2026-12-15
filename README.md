@@ -495,7 +495,7 @@ updated separately, we use two different version, one for the devServer and one
 for LiaScript.
 
 ```text
-LMS: 1.13.1
+LMS: 1.13.2
 LiaScript: 2.7.1
 ```
 
