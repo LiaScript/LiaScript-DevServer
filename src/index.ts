@@ -25,7 +25,7 @@ function liascript() {
 
 if (argv.v || argv.version) {
   const [devserver, liascript = ''] = server.version.split('--')
-  console.log('DevServer:', devserver)
+  console.log('LMS:', devserver)
   console.log('LiaScript:', liascript)
   process.exit()
 }

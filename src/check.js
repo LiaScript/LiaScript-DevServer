@@ -141,7 +141,7 @@ function checkVersion() {
   assert.ok(!fs.readFileSync(ARGS[0], 'utf8').includes(bugs.email), 'package.json is in the bundle')
   const run = (...args) => execFileSync(process.execPath, args, { encoding: 'utf8' })
   const [server, liascript] = version.split('--')
-  assert.strictEqual(run(ARGS[0], '--version'), `DevServer: ${server}\nLiaScript: ${liascript}\n`)
+  assert.strictEqual(run(ARGS[0], '--version'), `LMS: ${server}\nLiaScript: ${liascript}\n`)
   const lib = JSON.stringify(path.join(ROOT, 'dist/lib'))
   assert.strictEqual(run('-e', `console.log(require(${lib}).version); process.exit()`), version + '\n')
 }
