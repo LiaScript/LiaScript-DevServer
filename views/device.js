@@ -1,7 +1,8 @@
 // The device preview of a course: a row of controls that folds out and resizes
 // the frame of the course. The page hands in its elements, so that another
 // shell with other ids can use it as well:
-// {button, row, device, rotate, fit, actual, scaling, size, stage, holder, frame}
+// {button, row, device, rotate, fit, actual, scaling, size, stage, phone, holder, keypad, frame}
+// phone is the case around holder and keypad, the keypad of the KaiOS phone.
 // Folded in, the frame fills the stage and the chosen device is only kept.
 // setEnabled(false) does the same for pages that are no course, the row opens
 // again with the next course. It saves nothing.
@@ -23,6 +24,12 @@ window.devicePreview = function (el, text = (s) => s) {
   ]
   const SCALINGS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
   const KEY = 'liascript-devserver:previewDevice'
+  // the KaiOS case around the screen in CSS pixels at fit 1, as in #phone.kaios and #keypad
+  const CASE = { w: 36, h: 376 }
+  const KEYPAD = [
+    ['1', '.,?'], ['2', 'abc'], ['3', 'def'], ['4', 'ghi'], ['5', 'jkl'], ['6', 'mno'],
+    ['7', 'pqrs'], ['8', 'tuv'], ['9', 'wxyz'], ['*', '+'], ['0', '␣'], ['#', '⇧'],
+  ]
 
   const state = { open: false, device: 'iphone', landscape: false, zoom: 'fit', scaling: 1 }
   try {
@@ -64,6 +71,94 @@ window.devicePreview = function (el, text = (s) => s) {
     el.scaling.add(option)
   }
 
+  // the keypad, as in LiveEdit (src/components/Preview.vue)
+  const key = (k, cls, label, text) =>
+    `<button type="button" class="${cls}" data-key="${k}" title="${label}" aria-label="${label}">${text}</button>`
+  el.keypad.innerHTML =
+    '<div class="nav">' +
+    key('SoftLeft', 'key soft-left', 'Left softkey', '<span class="dash"></span>') +
+    key('Call', 'key call', 'Call', '✆') +
+    '<div class="dpad">' +
+    key('ArrowUp', 'dir up', 'Up', '▲') +
+    key('ArrowLeft', 'dir left', 'Left (previous slide)', '◀') +
+    key('ArrowRight', 'dir right', 'Right (next slide)', '▶') +
+    key('ArrowDown', 'dir down', 'Down', '▼') +
+    key('Enter', 'ok', 'OK / select', 'OK') +
+    '</div>' +
+    key('SoftRight', 'key soft-right', 'Right softkey', '<span class="dash"></span>') +
+    key('Backspace', 'key end', 'End / back', '✆') +
+    '</div><div class="digits">' +
+    KEYPAD.map(([d, sub]) => key(d, 'key digit', d, `<b>${d}</b><small>${sub}</small>`)).join('') +
+    '</div>'
+  el.keypad.onclick = (e) => {
+    const k = e.target.closest('[data-key]')?.dataset.key
+    if (k) sendKey(k)
+  }
+
+  // keyCode is legacy but still read by many libraries
+  const CODES = {
+    ArrowUp: ['ArrowUp', 38], ArrowDown: ['ArrowDown', 40], ArrowLeft: ['ArrowLeft', 37],
+    ArrowRight: ['ArrowRight', 39], Enter: ['Enter', 13], Backspace: ['Backspace', 8], '*': ['NumpadMultiply', 106],
+  }
+  for (let i = 0; i <= 9; i++) CODES[i] = ['Digit' + i, 48 + i]
+  // elements whose default action for Enter is a click
+  const CLICK_ON_ENTER = 'button, a[href], summary, [role="button"], input[type="button"], input[type="submit"]'
+
+  // a key of the phone pressed in the course, as in LiveEdit
+  function sendKey(k) {
+    let win, doc
+    try {
+      win = el.frame.contentWindow
+      doc = el.frame.contentDocument
+    } catch (e) {}
+    if (!win || !doc) return // of another origin
+
+    const [code, keyCode] = CODES[k] || ['', 0]
+    const active = doc.activeElement
+    const target = active && active !== doc.body ? active : doc.body
+    const fire = (type) => {
+      const event = new win.KeyboardEvent(type, { key: k, code, bubbles: true, cancelable: true, view: win })
+      // not settable through the init dictionary
+      Object.defineProperty(event, 'keyCode', { get: () => keyCode })
+      Object.defineProperty(event, 'which', { get: () => keyCode })
+      return target.dispatchEvent(event)
+    }
+    const notCancelled = fire('keydown')
+    fire('keyup')
+    // keep the real keyboard working in the course
+    win.focus()
+    // synthetic events have no default action, so emulate the useful ones
+    if (!notCancelled) return
+
+    // the element LiaScript scrolls a slide in (same lookup as its Swipe.ts)
+    const slide = doc.querySelector('main:not([hidden=""])')?.parentElement
+    if (k === 'ArrowUp' || k === 'ArrowDown') slide?.scrollBy({ top: k === 'ArrowUp' ? -80 : 80, behavior: 'smooth' })
+    if (k === 'Enter' && target !== doc.body && target.matches(CLICK_ON_ENTER)) target.click()
+    if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
+
+    // LiaScript only maps the keypad for a KaiOS user agent (liascript Swipe.ts),
+    // so mirror it here. 1/3 are the KaiOS browser's own zoom shortcuts.
+    switch (k) {
+      case '4': return sendKey('ArrowLeft')
+      case '6': return sendKey('ArrowRight')
+      case '2':
+      case '8':
+        slide?.scrollBy({ top: (k === '2' ? -0.8 : 0.8) * slide.clientHeight, behavior: 'smooth' })
+        break
+      case '*':
+        if (win.LIA?.settings) win.LIA.settings.table_of_contents = !win.LIA.settings.table_of_contents
+        break
+      case '#':
+        doc.getElementById('lia-btn-home')?.click()
+        break
+      case '1':
+      case '3': {
+        const next = SCALINGS[SCALINGS.indexOf(state.scaling) + (k === '1' ? -1 : 1)]
+        if (next) update({ scaling: next })
+      }
+    }
+  }
+
   let enabled = true
 
   function layout() {
@@ -83,7 +178,11 @@ window.devicePreview = function (el, text = (s) => s) {
     for (const control of [el.scaling, el.fit, el.actual]) control.disabled = !d.w
 
     const sized = open && !!d.w
+    const kaios = sized && d.id === 'kaios'
     holder.classList.toggle('device', sized)
+    el.phone.classList.toggle('device', sized)
+    el.phone.classList.toggle('kaios', kaios)
+    el.keypad.hidden = !kaios
     stage.classList.toggle('scroll', sized && state.zoom === '100')
     if (!sized) {
       holder.style.width = holder.style.height = frame.style.width = frame.style.height = '100%'
@@ -94,9 +193,11 @@ window.devicePreview = function (el, text = (s) => s) {
 
     const [w, h] = d.rotatable && state.landscape ? [d.h, d.w] : [d.w, d.h]
     const PAD = 32
+    const [cw, ch] = kaios ? [CASE.w, CASE.h] : [0, 0]
     const fit = state.zoom === '100'
       ? 1
-      : Math.max(0.02, Math.min((stage.clientWidth - PAD) / w, (stage.clientHeight - PAD) / h))
+      : Math.max(0.02, Math.min((stage.clientWidth - PAD) / (w + cw), (stage.clientHeight - PAD) / (h + ch)))
+    el.phone.style.setProperty('--fit', fit)
 
     holder.style.width = w * fit + 'px'
     holder.style.height = h * fit + 'px'

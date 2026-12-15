@@ -234,6 +234,19 @@ sections.devices = async () => {
   await old.selectOption('#device', 'tablet')
   assert.strictEqual(await course(old).evaluate(() => innerWidth), 820)
   assert.strictEqual(await old.evaluate((k) => JSON.parse(localStorage.getItem(k)).open, KEY), true)
+  // KaiOS: the phone with its keypad fits the stage (CASE in device.js), 6 is the next slide
+  assert.strictEqual(await old.isVisible('#keypad'), false)
+  await old.selectOption('#device', 'kaios')
+  assert.strictEqual(await old.isVisible('#keypad'), true)
+  const fits = await old.evaluate(() => {
+    const [p, s] = ['#phone', '#stage'].map((n) => document.querySelector(n).getBoundingClientRect())
+    return p.top >= s.top && p.bottom <= s.bottom && p.height > s.height - 64
+  })
+  assert.ok(fits)
+  await old.click('#keypad [data-key="6"]')
+  await course(old).waitForFunction(() => location.hash === '#2')
+  await old.selectOption('#device', 'tablet')
+  assert.strictEqual(await old.isVisible('#keypad'), false)
   await old.click('#devices')
   assert.deepStrictEqual(await full(old), [0, 36, 1280, 764])
   assert.strictEqual(await course(old).evaluate(() => window.kept), true)
