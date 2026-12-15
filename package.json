@@ -50,7 +50,7 @@
     "chokidar": "^4.0.3",
     "cors": "^2.8.6",
     "express": "^4.22.1",
-    "express-handlebars": "^5.3.5",
+    "handlebars": "^4.7.10",
     "isomorphic-git": "^1.44.3",
     "minimist": "^1.2.8",
     "open": "^8.4.2",

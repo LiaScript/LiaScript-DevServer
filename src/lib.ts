@@ -15,7 +15,7 @@ import { startFull, Full } from './full'
 import { qr } from './qr'
 
 const cors = require('cors')
-const handlebars = require('express-handlebars')
+const handlebars = require('handlebars')
 const open = require('open')
 // shortcut: the file of reload's own CLI, its index drops the server argument; check it after updating reload
 const reload = require('reload/lib/reload')
@@ -733,15 +733,17 @@ export async function start(
     return testOnline ? validOrigin(req.headers['x-lia-origin']) || origin : originOf(req)
   }
 
+  // one page and one layout: handlebars itself, express-handlebars pulled in a vulnerable glob
+  const hbs = (file: string, data: any) => handlebars.compile(fs.readFileSync(file, 'utf8'))(data)
   app.set('view engine', 'hbs')
-  app.engine(
-    'hbs',
-    handlebars({
-      layoutsDir: path.resolve(path.join(dirname, 'views/layouts')),
-      defaultLayout: 'main',
-      extname: 'hbs',
-    }),
-  )
+  app.engine('hbs', (file: string, options: any, callback: Function) => {
+    try {
+      const layout = path.join(dirname, 'views/layouts', (options.layout || 'main') + '.hbs')
+      callback(null, hbs(layout, { ...options, body: hbs(file, options) }))
+    } catch (e) {
+      callback(e)
+    }
+  })
   app.set('views', path.resolve(path.join(dirname, 'views')))
 
   origin = 'http://' + hostname + ':' + port
