@@ -182,7 +182,8 @@ The server lives in two files, the agent bridge (`--mcp`) adds a third and a cha
     hides, `agent.js` leaves external links to a new tab and `goto({url})` fails. `read` is the proxy above. `full`
     is experimental (`src/full.ts`, runs under the other loopback name than the shell: x.com in a frame of the same
     site hung Firefox, see its header; `testcafe-hammerhead`, required only then, Node ≥ 20, its `lib/client` in
-    `pkg.assets`) rewrites every request of the page through its two servers (`webPort()` and `webPort2()` =
+    `pkg.assets`; `overrides` give its `@electron/asar` 3 a patched `glob` 14, which breaks only packing an archive,
+    hammerhead only reads them: drop it once hammerhead takes asar 4) rewrites every request of the page through its two servers (`webPort()` and `webPort2()` =
     port + 30000) under
     `/<session id>/<url>`: cookies (one jar per server, in memory), POST, WebSockets, single page apps. hammerhead
     listens on every interface and checks no `Host`, so `startFull()` wraps its `createServer` (bind + `Host`
