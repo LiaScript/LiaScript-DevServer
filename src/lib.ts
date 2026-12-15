@@ -10,8 +10,7 @@ const cors = require('cors')
 const handlebars = require('handlebars')
 const open = require('open')
 const bodyParser = require('body-parser')
-// shortcut: the file of reload's own CLI, its index drops the server argument; check it after updating reload
-const reload = require('reload/lib/reload')
+const WebSocket = require('ws')
 const chokidar = require('chokidar')
 
 const app: express.Application = express()
@@ -163,17 +162,17 @@ export async function start(
 
   const server = http.createServer(app)
 
-  // Initialize reload BEFORE routes to ensure its routes are registered first
+  // before the routes, the last one would send /reload/reload.js from the project
   if (liveReload) {
     const watchPath = path.join(project.path, project.readme || '')
     console.log(`✨ watching for changes on: "${watchPath}"`)
 
     try {
-      // its WebSocket on this server: a port of its own was open on every interface
-      reloadInstance = await reload(app, {}, server)
-      // with a server reload leaves its client to the caller, as its own CLI does
+      // Live reload on this server: it sends 'reload', views/reload.js reloads
+      // the page. The reload package pinned an old ws for every npm install.
+      reloadInstance = new WebSocket.Server({ server })
       app.get('/reload/reload.js', (req: express.Request, res: express.Response) => {
-        res.type('text/javascript').send(reloadInstance.reloadClientCode())
+        res.sendFile(path.join(dirname, 'views', 'reload.js'))
       })
 
       // Watch the file for changes using chokidar (more reliable than fs.watch)
@@ -187,7 +186,7 @@ export async function start(
 
       watcher.on('change', (filePath: string) => {
         console.log('📝 file changed, reloading...')
-        reloadInstance.reload()
+        reloadInstance.clients.forEach((c: any) => c.send('reload'))
       })
 
       watcher.on('error', (error: any) => {
@@ -487,7 +486,7 @@ export async function start(
       res: express.Response,
       next: express.NextFunction,
     ) {
-      // Skip reload and socket.io paths - let reload package handle them
+      // the client of live reload comes from views/, not from the project
       if (
         req.originalUrl.startsWith('/reload/') ||
         req.originalUrl.startsWith('/socket.io')
@@ -534,7 +533,8 @@ export function stop() {
   }
   if (reloadInstance) {
     // open sockets would keep the server from closing
-    reloadInstance.wss.clients.forEach((c: any) => c.terminate())
+    reloadInstance.clients.forEach((c: any) => c.terminate())
+    reloadInstance.close()
     reloadInstance = null
   }
 }
