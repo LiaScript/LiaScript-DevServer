@@ -55,7 +55,6 @@
     "minimist": "^1.2.8",
     "open": "^8.4.2",
     "qrcode-generator": "^2.0.4",
-    "reload": "^3.3.0",
     "smol-toml": "1.9.0",
     "testcafe-hammerhead": "^31.7.8",
     "werift": "^0.25.2",
@@ -110,9 +109,6 @@
     "@swc/core@1.15.11": true
   },
   "overrides": {
-    "reload": {
-      "ws": "^8.23.1"
-    },
     "@electron/asar": {
       "glob": "^14.0.6"
     }
