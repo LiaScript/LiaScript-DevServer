@@ -56,9 +56,12 @@ top-level folder would not.
 
 ### Releases
 
+A new version in `package.json`, pushed on `mcp` or `lms`, goes to npm without a tag. A push with the version that is
+`latest` on npm only builds, an older one fails. `main` and every GitHub release of the public repository need a tag.
+
 Pushing a git tag triggers two independent GitHub Actions workflows (`.github/workflows/`):
 - Builds standalone binaries with `@yao-pkg/pkg` (Node 22, `vercel/pkg` stops at 18, too old for hammerhead) for win/linux/macos (`npm run release_*`) and attaches them to a GitHub Release
-- Publishes the npm package (`npm run build` then `npm publish`)
+- Publishes the npm package (`npm run build` then `npm publish`, skipped if the version is `latest` already)
 
 Three lines, three npm packages from one repository, each tagged on its own branch (the workflows run from the
 tagged commit and read name and version from its `package.json`): `main` is `@liascript/devserver` (tag
