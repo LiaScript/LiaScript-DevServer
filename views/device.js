@@ -3,6 +3,7 @@
 // shell with other ids can use it as well:
 // {button, row, device, rotate, fit, actual, scaling, size, stage, phone, holder, keypad, frame}
 // phone is the case around holder and keypad, the keypad of the KaiOS phone.
+// A shell without these two (chat.html) shows only the screen of that phone.
 // Folded in, the frame fills the stage and the chosen device is only kept.
 // setEnabled(false) does the same for pages that are no course, the row opens
 // again with the next course. It saves nothing.
@@ -74,25 +75,27 @@ window.devicePreview = function (el, text = (s) => s) {
   // the keypad, as in LiveEdit (src/components/Preview.vue)
   const key = (k, cls, label, text) =>
     `<button type="button" class="${cls}" data-key="${k}" title="${label}" aria-label="${label}">${text}</button>`
-  el.keypad.innerHTML =
-    '<div class="nav">' +
-    key('SoftLeft', 'key soft-left', 'Left softkey', '<span class="dash"></span>') +
-    key('Call', 'key call', 'Call', '✆') +
-    '<div class="dpad">' +
-    key('ArrowUp', 'dir up', 'Up', '▲') +
-    key('ArrowLeft', 'dir left', 'Left (previous slide)', '◀') +
-    key('ArrowRight', 'dir right', 'Right (next slide)', '▶') +
-    key('ArrowDown', 'dir down', 'Down', '▼') +
-    key('Enter', 'ok', 'OK / select', 'OK') +
-    '</div>' +
-    key('SoftRight', 'key soft-right', 'Right softkey', '<span class="dash"></span>') +
-    key('Backspace', 'key end', 'End / back', '✆') +
-    '</div><div class="digits">' +
-    KEYPAD.map(([d, sub]) => key(d, 'key digit', d, `<b>${d}</b><small>${sub}</small>`)).join('') +
-    '</div>'
-  el.keypad.onclick = (e) => {
-    const k = e.target.closest('[data-key]')?.dataset.key
-    if (k) sendKey(k)
+  if (el.keypad) {
+    el.keypad.innerHTML =
+      '<div class="nav">' +
+      key('SoftLeft', 'key soft-left', 'Left softkey', '<span class="dash"></span>') +
+      key('Call', 'key call', 'Call', '✆') +
+      '<div class="dpad">' +
+      key('ArrowUp', 'dir up', 'Up', '▲') +
+      key('ArrowLeft', 'dir left', 'Left (previous slide)', '◀') +
+      key('ArrowRight', 'dir right', 'Right (next slide)', '▶') +
+      key('ArrowDown', 'dir down', 'Down', '▼') +
+      key('Enter', 'ok', 'OK / select', 'OK') +
+      '</div>' +
+      key('SoftRight', 'key soft-right', 'Right softkey', '<span class="dash"></span>') +
+      key('Backspace', 'key end', 'End / back', '✆') +
+      '</div><div class="digits">' +
+      KEYPAD.map(([d, sub]) => key(d, 'key digit', d, `<b>${d}</b><small>${sub}</small>`)).join('') +
+      '</div>'
+    el.keypad.onclick = (e) => {
+      const k = e.target.closest('[data-key]')?.dataset.key
+      if (k) sendKey(k)
+    }
   }
 
   // keyCode is legacy but still read by many libraries
@@ -178,11 +181,11 @@ window.devicePreview = function (el, text = (s) => s) {
     for (const control of [el.scaling, el.fit, el.actual]) control.disabled = !d.w
 
     const sized = open && !!d.w
-    const kaios = sized && d.id === 'kaios'
+    const kaios = sized && d.id === 'kaios' && !!el.keypad
     holder.classList.toggle('device', sized)
-    el.phone.classList.toggle('device', sized)
-    el.phone.classList.toggle('kaios', kaios)
-    el.keypad.hidden = !kaios
+    el.phone?.classList.toggle('device', sized)
+    el.phone?.classList.toggle('kaios', kaios)
+    if (el.keypad) el.keypad.hidden = !kaios
     stage.classList.toggle('scroll', sized && state.zoom === '100')
     if (!sized) {
       holder.style.width = holder.style.height = frame.style.width = frame.style.height = '100%'
@@ -197,7 +200,7 @@ window.devicePreview = function (el, text = (s) => s) {
     const fit = state.zoom === '100'
       ? 1
       : Math.max(0.02, Math.min((stage.clientWidth - PAD) / (w + cw), (stage.clientHeight - PAD) / (h + ch)))
-    el.phone.style.setProperty('--fit', fit)
+    el.phone?.style.setProperty('--fit', fit)
 
     holder.style.width = w * fit + 'px'
     holder.style.height = h * fit + 'px'

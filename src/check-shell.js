@@ -247,6 +247,9 @@ sections.devices = async () => {
   assert.strictEqual(await width(), 393)
   await p.selectOption('#device', 'tablet')
   assert.strictEqual(await width(), 820)
+  // this shell has no keypad for the KaiOS phone, only its screen
+  await p.selectOption('#device', 'kaios')
+  assert.strictEqual(await width(), 240)
   await p.selectOption('#device', 'iphone')
   // the device is inside the view, not under the chat
   const frame = await box(p, '#holder')
