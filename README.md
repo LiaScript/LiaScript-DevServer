@@ -196,8 +196,8 @@ updated separately, we use two different version, one for the devServer and one
 for LiaScript.
 
 ```text
-DevServer: 1.14.0
-LiaScript: 2.7.1
+DevServer: 1.14.1
+LiaScript: 2.7.2
 ```
 
 ### `--input`
