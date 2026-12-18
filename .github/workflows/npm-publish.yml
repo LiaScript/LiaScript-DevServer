@@ -2,6 +2,9 @@ on:
   push:
     tags:
       - '*'
+    branches:
+      - mcp
+      - lms
   workflow_dispatch:
 
 name: Publish on NPM
@@ -38,6 +41,23 @@ jobs:
       - name: Building Project
         run: npm run build
 
+      # a push without a new version only builds, an older one must not become latest
+      # shortcut: npm shows a new version only after minutes, a push before that fails at publish
+      - name: Compare with npm
+        id: npm
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          latest=$(npm view "$name" dist-tags.latest)
+          if [ "$version" = "$latest" ]; then
+            echo "::notice::$name $version is on npm already"
+          elif [ "$(printf '%s\n' "$version" "$latest" | sort -V | tail -n 1)" = "$latest" ]; then
+            echo "::error::$name $version is older than $latest on npm"
+            exit 1
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Configure npm
         run: |
           npm config set //registry.npmjs.org/:_authToken ${NODE_AUTH_TOKEN}
@@ -46,6 +66,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_PUBLISH_KEY }}
 
       - name: Publish to npm
+        if: steps.npm.outputs.new == 'true'
         run: npm publish --access public --tag latest
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_PUBLISH_KEY }}
